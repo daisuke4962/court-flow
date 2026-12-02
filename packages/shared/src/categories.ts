@@ -5,7 +5,8 @@ import { ageOn, type Athlete, type Entry, type EntryType, type EventKind } from 
 import { checkBout, type BoutTime, type Day, type Settings } from './settings.ts';
 
 export type CatSex = 'M' | 'F' | 'X';
-export type Format = 'bracket' | 'roundRobin';
+/** How a category is decided. 'score' (each performs, ranked by score) is for poomsae only. */
+export type Format = 'bracket' | 'roundRobin' | 'score';
 
 export interface Category {
   id: string;
@@ -80,7 +81,7 @@ const normName = (s: string) => s.normalize('NFKC').replace(/\s+/g, '').toLowerC
 export function blankCategory(id: string, event: EventKind = 'K'): Category {
   return {
     id, name: '', event, type: 'single', sex: 'X', ageMin: null, ageMax: null, grades: [],
-    weightOver: null, weightUpTo: null, rankMin: null, rankMax: null, format: 'bracket', dayId: '', bout: null,
+    weightOver: null, weightUpTo: null, rankMin: null, rankMax: null, format: event === 'P' ? 'score' : 'bracket', dayId: '', bout: null,
   };
 }
 
@@ -100,7 +101,7 @@ export function checkCategory(c: Category, others: Category[], days: Day[]): Cat
   if (!Array.isArray(c.grades) || c.grades.some(g => !(GRADES as readonly string[]).includes(g))) out.push('grades');
   if (!okNum(c.weightOver, 0, 300) || !okNum(c.weightUpTo, 0, 300) || (c.weightOver !== null && c.weightUpTo !== null && c.weightOver >= c.weightUpTo)) out.push('weight');
   if (!okInt(c.rankMin, 0, RANK_MAX) || !okInt(c.rankMax, 0, RANK_MAX) || (c.rankMin !== null && c.rankMax !== null && c.rankMin > c.rankMax)) out.push('rank');
-  if (!['bracket', 'roundRobin'].includes(c.format)) out.push('format');
+  if (!['bracket', 'roundRobin', 'score'].includes(c.format) || (c.event === 'K' && c.format === 'score')) out.push('format');
   if (typeof c.dayId !== 'string' || (c.dayId !== '' && !days.some(d => d.id === c.dayId))) out.push('day');
   if (c.bout !== null && (typeof c.bout !== 'object' || checkBout(c.bout).length)) out.push('bout');
   return out;
@@ -206,6 +207,32 @@ export function mergeTarget(c: Category, cats: Category[]): Category | null {
   const older = as.filter(o => key(o) > key(c)).sort((a, b) => key(a) - key(b))[0];
   const younger = as.filter(o => key(o) < key(c)).sort((a, b) => key(b) - key(a))[0];
   return older ?? younger ?? null;
+}
+
+/**
+ * The category a merge leaves: the target, with conditions wide enough for both (the wider limit of
+ * each, no limit if either has none). A weight name such as "小学生男子 +40kg" is renamed to match
+ * the new band ("+30kg") unless that name is taken.
+ */
+export function widen(into: Category, from: Category, others: Category[]): Category {
+  const lo = (a: number | null, b: number | null) => (a === null || b === null ? null : Math.min(a, b));
+  const hi = (a: number | null, b: number | null) => (a === null || b === null ? null : Math.max(a, b));
+  const grades = !into.grades.length || !from.grades.length ? [] : GRADES.filter(g => into.grades.includes(g) || from.grades.includes(g));
+  const out: Category = {
+    ...into,
+    sex: into.sex === from.sex ? into.sex : 'X',
+    ageMin: lo(into.ageMin, from.ageMin), ageMax: hi(into.ageMax, from.ageMax), grades,
+    weightOver: lo(into.weightOver, from.weightOver), weightUpTo: hi(into.weightUpTo, from.weightUpTo),
+    rankMin: lo(into.rankMin, from.rankMin), rankMax: hi(into.rankMax, from.rankMax),
+  };
+  const WEIGHT_NAME = /^(.*?)\s*[-+]\s*\d+(?:\.\d+)?\s*kg$/i;
+  const a = WEIGHT_NAME.exec(into.name.normalize('NFKC')), b = WEIGHT_NAME.exec(from.name.normalize('NFKC'));
+  if (a && b && normName(a[1]) === normName(b[1])) {
+    const band = out.weightUpTo !== null ? `-${out.weightUpTo}kg` : out.weightOver !== null ? `+${out.weightOver}kg` : '';
+    const name = band ? `${a[1].trim()} ${band}` : a[1].trim();
+    if (name && !others.some(o => o.id !== into.id && o.id !== from.id && normName(o.name) === normName(name))) out.name = name;
+  }
+  return out;
 }
 
 // ---------- templates ----------

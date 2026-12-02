@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { blankAthlete, type Athlete, type Entry } from './entries.ts';
 import {
   autoAssign, blankCategory, checkCategory, makeSeries, mergeTarget, normalizeGrade, place, rankLabel, rankOrdinal, readWeights,
-  WT_TABLES, type Category,
+  widen, WT_TABLES, type Category,
 } from './categories.ts';
 import { apply, check, initialState } from './state.ts';
 import { defaultDay } from './settings.ts';
@@ -154,4 +154,34 @@ test('a category without conditions takes what fits nothing else', () => {
   assert.deepEqual(place(pair('a', 'b'), [pairs, kids], athletes, '2026-06-01'), { kind: 'fits', categoryId: 'k' });
   assert.deepEqual(place(pair('a', 'c'), [pairs, kids], athletes, '2026-06-01'), { kind: 'fits', categoryId: 'p' });
   assert.equal(place(pair('a', 'c'), [pairs, { ...pairs, id: 'p2', name: 'ペア2' }], athletes, '2026-06-01').kind, 'several');
+});
+
+test('a merge widens the target to take both, and renames a weight band', () => {
+  const cats = makeSeries({ event: 'K', type: 'single', sexes: ['M'], ageMin: 9, ageMax: 11, grades: ['小5'], rankMin: null, rankMax: null,
+    weights: [30, 40], prefix: '小学生', format: 'bracket', dayId: '' }, id, words);
+  const [w30, w40, over40] = cats;
+  const a = widen(over40, w40, cats);
+  assert.equal(a.name, '小学生男子 +30kg');
+  assert.deepEqual([a.weightOver, a.weightUpTo], [30, null]);
+  const b = widen(w40, w30, cats);
+  assert.equal(b.name, '小学生男子 -40kg');
+  assert.deepEqual([b.weightOver, b.weightUpTo], [null, 40]);
+  // Other conditions: the wider of each; a missing limit wins.
+  const older = { ...w30, id: 'o', name: '別', ageMin: 12, ageMax: 14, grades: [], sex: 'F' as const };
+  const c = widen(w30, older, [...cats, older]);
+  assert.deepEqual([c.ageMin, c.ageMax, c.grades, c.sex, c.name], [9, 14, [], 'X', '小学生男子 -30kg']);
+  // The merge carries the widened category, so a replay gives the same.
+  let s = initialState();
+  s = apply(s, { t: 'categoriesAdded', categories: cats });
+  s = apply(s, { t: 'merge', from: w40.id, into: over40.id, category: a });
+  assert.deepEqual(s.categories.map(x => x.name), ['小学生男子 -30kg', '小学生男子 +30kg']);
+  assert.equal(check(s, { t: 'merge', from: w30.id, into: a.id, category: { ...a, id: w30.id } })?.code, 'invalid');
+});
+
+test('poomsae may be ranked by score, a bracket or a round robin; kyorugi not by score', () => {
+  const p = { ...blankCategory('p', 'P'), name: 'プムセ' };
+  assert.equal(p.format, 'score');
+  assert.deepEqual(checkCategory(p, [], [defaultDay()]), []);
+  assert.deepEqual(checkCategory({ ...p, format: 'roundRobin' }, [], [defaultDay()]), []);
+  assert.deepEqual(checkCategory({ ...blankCategory('k'), name: 'K', format: 'score' }, [], [defaultDay()]), ['format']);
 });

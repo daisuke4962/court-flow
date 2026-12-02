@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import {
-  ageBaseDate, ageOn, autoAssign, GRADES, entryName, mergeTarget, place, rankLabel,
+  ageBaseDate, ageOn, autoAssign, GRADES, widen, entryName, mergeTarget, place, rankLabel,
   type Action, type Athlete, type Category, type Entry, type EventKind, type Misfit, type StateReply,
 } from '@court-flow/shared';
 import type { Key, T } from '../src/i18n.ts';
@@ -11,6 +11,8 @@ import { ImportCategories } from './ImportCategories.tsx';
 const MISFIT: Record<Misfit, Key> = {
   sex: 'mSex', noSex: 'mNoSex', age: 'mAge', noBirth: 'mNoBirth', grade: 'mGrade', noGrade: 'mNoGrade', weight: 'mWeight', noWeight: 'mNoWeight', rank: 'mRank',
 };
+
+export const FORMAT: Record<Category['format'], Key> = { bracket: 'bracket', roundRobin: 'roundRobin', score: 'scoreRank' };
 
 export const today = () => new Date().toISOString().slice(0, 10);
 
@@ -110,8 +112,7 @@ export function CategoriesPage({ t, reply, act }: { t: T; reply: StateReply; act
                     const active = es.filter(e => !e.withdrawn).length;
                     const target = active === 1 ? mergeTarget(c, s.categories) : null;
                     const idx = s.categories.indexOf(c);
-                    // Round robins and bouts are kyorugi; poomsae is ranked by score.
-                    const canRoundRobin = c.event === 'K' && c.format === 'bracket' && active >= 3 && active <= 5;
+                    const canRoundRobin = c.format === 'bracket' && active >= 3 && active <= 5;
                     const u = t(c.type === 'single' ? 'unitPerson' : 'unitGroup');
                     return (
                       <Fragment key={c.id}>
@@ -123,16 +124,20 @@ export function CategoriesPage({ t, reply, act }: { t: T; reply: StateReply; act
                             <div className="small">
                               {active === 0 && <span className="muted">{t('hintEmpty')}</span>}
                               {active === 1 && <span className="warn-text">{t('hintOne', { u })}</span>}
-                              {active === 2 && c.event === 'K' && <span className="muted">{t('hintTwo', { u })}</span>}
+                              {active === 2 && c.format !== 'score' && <span className="muted">{t('hintTwo', { u })}</span>}
                               {canRoundRobin && <span className="muted">{t('hintRoundRobin', { n: active, u })}</span>}
                             </div>
                           </td>
-                          <td className="nw">{t(c.event === 'P' ? 'scoreRank' : c.format === 'bracket' ? 'bracket' : 'roundRobin')}</td>
+                          <td className="nw">{t(FORMAT[c.format])}</td>
                           {multiDay && <td className="nw">{t('day', { n: Math.max(1, s.days.findIndex(d => d.id === c.dayId) + 1) })}</td>}
                           <td className="actions" onClick={e => e.stopPropagation()}>
                             {target && (
                               <button className="btn sm" onClick={() => {
-                                if (confirm(t('mergeConfirm', { from: c.name, into: target.name }))) run({ t: 'merge', from: c.id, into: target.id });
+                                // The target widens to take both; the merge says so before it happens.
+                                const wide = widen(target, c, s.categories);
+                                if (confirm(t('mergeConfirm', { from: c.name, into: target.name, name: wide.name, cond: conditionText(wide, t) }))) {
+                                  run({ t: 'merge', from: c.id, into: target.id, category: wide });
+                                }
                               }}>{t('mergeInto', { name: target.name })}</button>
                             )}
                             {canRoundRobin && (

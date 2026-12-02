@@ -41,7 +41,8 @@ export type Action =
   /** Puts entries into categories (null takes them out). */
   | { t: 'assign'; changes: [string, string | null][] }
   /** Moves every entry of one category into another and removes the first. */
-  | { t: 'merge'; from: string; into: string };
+  /** `category` is the target as the merge leaves it (see `widen`), carried so a replay gives the same. */
+  | { t: 'merge'; from: string; into: string; category?: Category };
 
 export interface State {
   settings: Settings;
@@ -154,6 +155,12 @@ export function check(s: State, a: Action): Refusal | null {
       const from = s.categories.find(c => c.id === a.from), into = s.categories.find(c => c.id === a.into);
       if (!from || !into) return { code: 'notFound' };
       if (from.id === into.id || from.event !== into.event || from.type !== into.type) return invalid(['kind']);
+      if (a.category !== undefined) {
+        const c = a.category;
+        if (!c || c.id !== into.id || c.event !== into.event || c.type !== into.type) return invalid(['kind']);
+        const problems = checkCategory(c, s.categories.filter(o => o.id !== from.id), s.days);
+        if (problems.length) return invalid(problems);
+      }
       return null;
     }
     default:
@@ -219,7 +226,8 @@ function applyRaw(s: State, a: Action): State {
     case 'merge': {
       const assigned = { ...s.assigned };
       for (const [eid, cid] of Object.entries(assigned)) if (cid === a.from) assigned[eid] = a.into;
-      return { ...s, assigned, categories: s.categories.filter(c => c.id !== a.from) };
+      const cats = s.categories.filter(c => c.id !== a.from);
+      return { ...s, assigned, categories: a.category ? cats.map(c => (c.id === a.into ? a.category! : c)) : cats };
     }
   }
 }

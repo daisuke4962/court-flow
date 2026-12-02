@@ -33,7 +33,7 @@ export function CategoryDialog({ t, state, category, event, hasEntries, act, onC
       ageMin: numOrNull(txt.ageMin), ageMax: numOrNull(txt.ageMax),
       weightOver: c.event === 'K' ? numOrNull(txt.weightOver) : null, weightUpTo: c.event === 'K' ? numOrNull(txt.weightUpTo) : null,
       type: c.event === 'K' ? 'single' : c.type,
-      format: c.event === 'K' ? c.format : 'bracket',
+      format: c.event === 'K' && c.format === 'score' ? 'bracket' : c.format,
       bout: c.event === 'K' ? c.bout : null,
     };
     const problems = checkCategory(next, state.categories, state.days);
@@ -61,7 +61,7 @@ export function CategoryDialog({ t, state, category, event, hasEntries, act, onC
           <input className="field" value={c.name} maxLength={120} autoFocus onChange={e => set({ name: e.target.value })} /></label>
         <div className="row">
           <Pick label={t('catEvent')}>
-            <Seg value={c.event} disabled={kindLocked} onChange={v => set({ event: v, type: v === 'K' ? 'single' : c.type })}
+            <Seg value={c.event} disabled={kindLocked} onChange={v => set({ event: v, type: v === 'K' ? 'single' : c.type, format: v === 'K' && c.format === 'score' ? 'bracket' : c.format })}
               options={[['K', t('catK')], ['P', t('catP')]]} />
           </Pick>
           {c.event === 'P' && (
@@ -93,11 +93,9 @@ export function CategoryDialog({ t, state, category, event, hasEntries, act, onC
           <span className="help">{t('gradesHelp')}</span>
         </Pick>
         <div className="row">
-          {c.event === 'K' && (
-            <Pick label={t('format')}>
-              <Seg value={c.format} onChange={v => set({ format: v as Category['format'] })} options={[['bracket', t('bracket')], ['roundRobin', t('roundRobin')]]} />
-            </Pick>
-          )}
+          <Pick label={t('format')}>
+            <Seg value={c.format} onChange={v => set({ format: v })} options={formatOptions(c.event, t)} />
+          </Pick>
           {state.days.length > 1 && (
             <label className="lbl"><span>{t('catDay')}</span>
               <select className="field" value={c.dayId || state.days[0].id} onChange={e => set({ dayId: e.target.value === state.days[0].id ? '' : e.target.value })}>
@@ -133,6 +131,12 @@ export function CategoryDialog({ t, state, category, event, hasEntries, act, onC
       </div>
     </div>
   );
+}
+
+/** Kyorugi is a bracket or a round robin; poomsae may also be ranked by score (two poomsae each). */
+export function formatOptions(event: EventKind, t: T): [Category['format'], string][] {
+  const base: [Category['format'], string][] = [['bracket', t('bracket')], ['roundRobin', t('roundRobin')]];
+  return event === 'P' ? [['score', t('scoreRank')], ...base] : base;
 }
 
 export function Pick({ label, children }: { label: string; children: ReactNode }) {

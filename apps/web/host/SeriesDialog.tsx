@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import {
   checkCategory, GRADES, makeSeries, readWeights, WT_TABLES,
-  type Action, type CatSex, type EntryType, type EventKind, type State,
+  type Action, type CatSex, type Format, type EntryType, type EventKind, type State,
 } from '@court-flow/shared';
 import { newId } from '../src/api.ts';
 import type { Key, T } from '../src/i18n.ts';
-import { Pick, RankSelect, Seg } from './CategoryDialog.tsx';
+import { formatOptions, Pick, RankSelect, Seg } from './CategoryDialog.tsx';
 
 type Tpl = 'custom' | 'cadet' | 'junior' | 'senior';
 const TPL_KEY: Record<Tpl, Key> = { custom: 'tplCustom', cadet: 'tplCadet', junior: 'tplJunior', senior: 'tplSenior' };
@@ -27,7 +27,7 @@ export function SeriesDialog({ t, state, act, onClose }: {
   const [rankMin, setRankMin] = useState<number | null>(null);
   const [rankMax, setRankMax] = useState<number | null>(null);
   const [weights, setWeights] = useState<Record<'M' | 'F' | 'X', string>>({ M: '', F: '', X: '' });
-  const [format, setFormat] = useState<'bracket' | 'roundRobin'>('bracket');
+  const [format, setFormat] = useState<Format>(firstEvent === 'P' ? 'score' : 'bracket');
   const [dayId, setDayId] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -40,7 +40,7 @@ export function SeriesDialog({ t, state, act, onClose }: {
     setErr('');
     if (v === 'custom') return;
     const w = WT_TABLES.find(x => x.id === v)!;
-    setEvent('K'); setType('single');
+    setEvent('K'); setType('single'); setFormat('bracket');
     setSexes(['M', 'F']);
     setAgeMin(String(w.ageMin)); setAgeMax(w.ageMax === null ? '' : String(w.ageMax));
     setWeights({ M: w.M.join(', '), F: w.F.join(', '), X: '' });
@@ -58,7 +58,7 @@ export function SeriesDialog({ t, state, act, onClose }: {
     if (bad) return { bad: true, make: [], skip: new Set<string>(), problem: '' };
     const base = {
       event, type: event === 'K' ? 'single' as const : type, ageMin: numOrNull(ageMin), ageMax: numOrNull(ageMax), grades,
-      rankMin, rankMax, prefix: prefix.trim(), format: event === 'K' ? format : 'bracket' as const, dayId,
+      rankMin, rankMax, prefix: prefix.trim(), format: event === 'K' && format === 'score' ? 'bracket' as const : format, dayId,
     };
     const made = sexes.flatMap(x => makeSeries({ ...base, sexes: [x], weights: read[x] ?? [] }, newId, words));
     const skip = new Set<string>();
@@ -111,7 +111,7 @@ export function SeriesDialog({ t, state, act, onClose }: {
         {tpl !== 'custom' && <p className="help">{t('tplNote')}{state.settings.ageBase !== 'yearEnd' && <><br /><span className="warn-text">{t('tplAgeNote')}</span></>}</p>}
         <div className="row">
           <Pick label={t('catEvent')}>
-            <Seg value={event} onChange={v => { setEvent(v); setErr(''); }} options={[['K', t('catK')], ['P', t('catP')]]} />
+            <Seg value={event} onChange={v => { setEvent(v); setErr(''); setFormat(v === 'P' ? 'score' : 'bracket'); }} options={[['K', t('catK')], ['P', t('catP')]]} />
           </Pick>
           {event === 'P' && (
             <Pick label={t('catType')}>
@@ -147,11 +147,9 @@ export function SeriesDialog({ t, state, act, onClose }: {
         ))}
         {event === 'K' && <p className="help">{t('weightsHelp')}</p>}
         <div className="row">
-          {event === 'K' && (
-            <Pick label={t('format')}>
-              <Seg value={format} onChange={v => setFormat(v as 'bracket' | 'roundRobin')} options={[['bracket', t('bracket')], ['roundRobin', t('roundRobin')]]} />
-            </Pick>
-          )}
+          <Pick label={t('format')}>
+            <Seg value={format} onChange={setFormat} options={formatOptions(event, t)} />
+          </Pick>
           {state.days.length > 1 && (
             <label className="lbl"><span>{t('catDay')}</span>
               <select className="field" value={dayId || state.days[0].id} onChange={e => setDayId(e.target.value === state.days[0].id ? '' : e.target.value)}>
