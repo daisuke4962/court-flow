@@ -1,0 +1,7 @@
+﻿node_modules/
+bench/cpsat/.venv/
+__pycache__/
+bench/results/*.jsonl
+bench/results/*.log
+bench/results/*.err
+bench/results/instances/
