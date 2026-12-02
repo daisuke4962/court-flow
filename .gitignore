@@ -1,7 +1,16 @@
-﻿node_modules/
+node_modules/
+dist/
+data/
+.DS_Store
+# benchmark
 bench/cpsat/.venv/
 __pycache__/
 bench/results/*.jsonl
 bench/results/*.log
 bench/results/*.err
 bench/results/instances/
+# What the desktop build makes: bundles, the copied pages, and the installer.
+apps/desktop/build/
+apps/desktop/web/
+apps/desktop/release/
+apps/desktop/vendor/
