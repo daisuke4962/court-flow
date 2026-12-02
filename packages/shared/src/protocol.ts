@@ -4,8 +4,11 @@
 //   GET  /api/files                -> FilesReply
 //   POST /api/files/new  { keepSettings }
 //   POST /api/files/open { file }
+//   POST /api/import/read?name=<file name>  (the file's bytes)  -> SheetsReply
+//   GET  /api/import/learned       -> LearnedReply      POST the same to add to it
 //   WS   /ws  server -> page: { t: 'changed', rev } after every change, so other open pages fetch it
 import type { Action, Refusal, State } from './state.ts';
+import type { Field } from './import.ts';
 
 export interface StateReply {
   app: string;          // version
@@ -21,8 +24,13 @@ export interface ActRequest {
   action: Action;
 }
 
-export type ErrorCode = 'stale' | 'invalid' | 'unknown' | 'localOnly' | 'notFound' | 'badRequest' | 'disk';
-export interface ErrorReply { error: ErrorCode; refusal?: Refusal; reply?: StateReply }
+export type ErrorCode = 'stale' | 'invalid' | 'unknown' | 'localOnly' | 'notFound' | 'badRequest' | 'disk' | 'sheet';
+export type SheetErrorCode = 'xls' | 'unknown' | 'damaged' | 'empty' | 'tooBig';
+export interface ErrorReply { error: ErrorCode; refusal?: Refusal; reply?: StateReply; sheet?: SheetErrorCode }
+
+export interface SheetsReply { sheets: { name: string; rows: string[][] }[]; encoding?: string }
+/** Headings matched to fields in earlier imports, kept across tournaments. */
+export interface LearnedReply { learned: Record<string, Field> }
 
 export interface FileInfo { file: string; name: string; startedAt: string; current: boolean }
 export interface FilesReply { files: FileInfo[] }

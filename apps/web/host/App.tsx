@@ -3,11 +3,12 @@ import { useTournament } from '../src/api.ts';
 import { LANG_NAMES, useLang, type Key, type Lang } from '../src/i18n.ts';
 import { SettingsPage } from './Settings.tsx';
 import { Records } from './Records.tsx';
+import { EntriesPage } from './Entries.tsx';
 
 type Page = 'settings' | 'entries' | 'categories' | 'draw' | 'print';
 const PAGES: { id: Page; label: Key; ready: boolean }[] = [
   { id: 'settings', label: 'navSettings', ready: true },
-  { id: 'entries', label: 'navEntries', ready: false },
+  { id: 'entries', label: 'navEntries', ready: true },
   { id: 'categories', label: 'navCategories', ready: false },
   { id: 'draw', label: 'navDraw', ready: false },
   { id: 'print', label: 'navPrint', ready: false },
@@ -60,6 +61,7 @@ export function App() {
         <main className="content">
           {!r ? null
             : page === 'settings' ? <SettingsPage key={r.file} t={t} reply={r} act={tour.act} onDirty={setDirty} />
+            : page === 'entries' ? <EntriesPage key={r.file} t={t} reply={r} act={tour.act} />
             : <p className="muted">{t('later')}</p>}
         </main>
       </div>

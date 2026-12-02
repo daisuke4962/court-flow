@@ -2,7 +2,7 @@
 // Every change names the rev it was made from; if someone else changed the tournament first, the
 // server refuses it as stale and sends the current state, which the page then shows.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, ErrorReply, FilesReply, Push, Refusal, StateReply } from '@court-flow/shared';
+import type { Action, ErrorReply, FilesReply, LearnedReply, Push, Refusal, SheetsReply, StateReply } from '@court-flow/shared';
 
 export class ApiError extends Error {
   constructor(readonly reply: ErrorReply, readonly status: number) { super(reply.error); }
@@ -28,7 +28,28 @@ export const api = {
   files: () => call<FilesReply>('/api/files'),
   newFile: (keepSettings: boolean) => call<StateReply>('/api/files/new', { keepSettings }),
   openFile: (file: string) => call<StateReply>('/api/files/open', { file }),
+  learned: () => call<LearnedReply>('/api/import/learned'),
+  learn: (learned: LearnedReply['learned']) => call<LearnedReply>('/api/import/learned', { learned }),
+  /** Sends a file's bytes; the server reads Excel or CSV into rows. */
+  async readSheet(file: File): Promise<SheetsReply> {
+    let res: globalThis.Response;
+    try {
+      res = await fetch(`/api/import/read?name=${encodeURIComponent(file.name)}`, {
+        method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file,
+      });
+    } catch {
+      throw new ApiError({ error: 'disk' }, 0);
+    }
+    const data = await res.json().catch(() => ({ error: 'sheet', sheet: 'damaged' }));
+    if (!res.ok) throw new ApiError(data as ErrorReply, res.status);
+    return data as SheetsReply;
+  },
 };
+
+/** Ids for new athletes and entries: unique within the tournament, made on this page. */
+const idPrefix = Math.random().toString(36).slice(2, 7);
+let idCount = 0;
+export const newId = () => `${idPrefix}${(idCount++).toString(36)}`;
 
 export type Connection = 'connecting' | 'online' | 'offline';
 

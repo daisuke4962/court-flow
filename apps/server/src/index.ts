@@ -6,14 +6,16 @@
 import express, { type Request, type Response } from 'express';
 import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  apply, check, initialState, replay,
-  type ActRequest, type ErrorCode, type ErrorReply, type FilesReply, type Push, type State, type StateReply,
+  apply, check, FIELDS, initialState, replay,
+  type ActRequest, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
+  type SheetsReply, type State, type StateReply,
 } from '@court-flow/shared';
 import { Store, lastName } from './store.ts';
+import { readSheets, SheetReadError } from './sheet.ts';
 
 const PORT = Number(process.env.CF_PORT || process.env.PORT || 8790);
 // Bundled into the desktop app there is no import.meta; everything it needs comes from the environment.
@@ -135,6 +137,53 @@ app.post('/api/files/open', (req, res) => {
   load();
   res.json(reply());
   broadcast();
+});
+
+// ---------- entry sheets ----------
+
+const MAX_SHEET_BYTES = 30 * 1024 * 1024;
+app.post('/api/import/read', express.raw({ type: () => true, limit: MAX_SHEET_BYTES }), (req, res) => {
+  const name = String(req.query.name ?? '');
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return fail(res, 400, 'sheet', { sheet: 'empty' });
+  try {
+    res.json(readSheets(req.body, name) satisfies SheetsReply);
+  } catch (e) {
+    if (e instanceof SheetReadError) return fail(res, 400, 'sheet', { sheet: e.code });
+    console.error('import: could not read', name, e);
+    return fail(res, 400, 'sheet', { sheet: 'damaged' });
+  }
+});
+
+// Which heading meant which field, kept beside the records so the next tournament's sheet maps itself.
+const LEARNED = join(DATA_DIR, 'import-mapping.json');
+function readLearned(): Record<string, Field> {
+  try {
+    const o = JSON.parse(readFileSync(LEARNED, 'utf8'));
+    return Object.fromEntries(Object.entries(o).filter(([, f]) => (FIELDS as readonly string[]).includes(f as string))) as Record<string, Field>;
+  } catch { return {}; }
+}
+app.get('/api/import/learned', (_req, res) => { res.json({ learned: readLearned() } satisfies LearnedReply); });
+app.post('/api/import/learned', (req, res) => {
+  const add = (req.body as Partial<LearnedReply>)?.learned;
+  if (!add || typeof add !== 'object') return fail(res, 400, 'badRequest');
+  const learned = { ...readLearned() };
+  for (const [k, f] of Object.entries(add)) if (typeof k === 'string' && k.length <= 60 && (FIELDS as readonly string[]).includes(f)) learned[k] = f;
+  try {
+    // Written beside, then renamed over: a crash never leaves half a file.
+    writeFileSync(LEARNED + '.tmp', JSON.stringify(learned, null, 1));
+    renameSync(LEARNED + '.tmp', LEARNED);
+  } catch (e) {
+    console.error('import: could not save the mapping', e);
+    return fail(res, 500, 'disk');
+  }
+  res.json({ learned } satisfies LearnedReply);
+});
+
+// Too big for the limit: say so in the same shape as the other refusals.
+app.use((err: { type?: string } | undefined, _req: Request, res: Response, next: (e?: unknown) => void) => {
+  if (err?.type === 'entity.too.large') return fail(res, 413, 'sheet', { sheet: 'tooBig' });
+  if (err) return fail(res, 400, 'badRequest');
+  next();
 });
 
 app.use('/api', (_req, res) => fail(res, 404, 'notFound'));
