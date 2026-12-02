@@ -9,6 +9,8 @@
 //   WS   /ws  server -> page: { t: 'changed', rev } after every change, so other open pages fetch it
 import type { Action, Refusal, State } from './state.ts';
 import type { Field } from './import.ts';
+import type { Category } from './categories.ts';
+import type { Day } from './settings.ts';
 
 export interface StateReply {
   app: string;          // version
@@ -31,6 +33,9 @@ export interface ErrorReply { error: ErrorCode; refusal?: Refusal; reply?: State
 export interface SheetsReply { sheets: { name: string; rows: string[][] }[]; encoding?: string }
 /** Headings matched to fields in earlier imports, kept across tournaments. */
 export interface LearnedReply { learned: Record<string, Field> }
+
+/** GET /api/files/categories?file=<record>: another tournament's categories and days. */
+export interface CategoriesReply { categories: Category[]; days: Day[] }
 
 export interface FileInfo { file: string; name: string; startedAt: string; current: boolean }
 export interface FilesReply { files: FileInfo[] }

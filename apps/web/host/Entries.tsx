@@ -1,18 +1,12 @@
 import { useMemo, useState } from 'react';
 import {
-  ageOn, checkEntry, duplicateGroups, entryName, TEAM_MAX, TEAM_MIN,
+  ageBaseDate, ageOn, checkEntry, duplicateGroups, entryName, TEAM_MAX, TEAM_MIN,
   type Action, type Athlete, type Entry, type State, type StateReply,
 } from '@court-flow/shared';
 import type { T } from '../src/i18n.ts';
 import { AthleteDialog } from './AthleteDialog.tsx';
 import { GroupDialog } from './GroupDialog.tsx';
 import { ImportWizard } from './ImportWizard.tsx';
-
-/** The date ages are counted on: the first day (or today), or the 31st of December of that year. */
-export function ageDate(s: State): string {
-  const first = s.days.find(d => d.date)?.date || new Date().toISOString().slice(0, 10);
-  return s.settings.ageBase === 'yearEnd' ? `${first.slice(0, 4)}-12-31` : first;
-}
 
 type Dialog =
   | { kind: 'athlete'; athlete: Athlete | null }
@@ -37,7 +31,7 @@ export function EntriesPage({ t, reply, act }: { t: T; reply: StateReply; act: (
     return m;
   }, [s.entries]);
   const clubs = useMemo(() => [...new Set(s.athletes.map(a => a.club).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ja')), [s.athletes]);
-  const on = ageDate(s);
+  const on = ageBaseDate(s.settings, s.days, new Date().toISOString().slice(0, 10));
 
   const shown = useMemo(() => {
     const needle = q.normalize('NFKC').toLowerCase().replace(/\s+/g, '');

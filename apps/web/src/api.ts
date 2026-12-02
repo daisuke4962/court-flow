@@ -2,7 +2,7 @@
 // Every change names the rev it was made from; if someone else changed the tournament first, the
 // server refuses it as stale and sends the current state, which the page then shows.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, ErrorReply, FilesReply, LearnedReply, Push, Refusal, SheetsReply, StateReply } from '@court-flow/shared';
+import type { Action, CategoriesReply, ErrorReply, FilesReply, LearnedReply, Push, Refusal, SheetsReply, StateReply } from '@court-flow/shared';
 
 export class ApiError extends Error {
   constructor(readonly reply: ErrorReply, readonly status: number) { super(reply.error); }
@@ -28,6 +28,7 @@ export const api = {
   files: () => call<FilesReply>('/api/files'),
   newFile: (keepSettings: boolean) => call<StateReply>('/api/files/new', { keepSettings }),
   openFile: (file: string) => call<StateReply>('/api/files/open', { file }),
+  categoriesOf: (file: string) => call<CategoriesReply>(`/api/files/categories?file=${encodeURIComponent(file)}`),
   learned: () => call<LearnedReply>('/api/import/learned'),
   learn: (learned: LearnedReply['learned']) => call<LearnedReply>('/api/import/learned', { learned }),
   /** Sends a file's bytes; the server reads Excel or CSV into rows. */

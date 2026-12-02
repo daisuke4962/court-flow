@@ -114,6 +114,21 @@ export class Store {
   }
 }
 
+/** The actions of another record, read only (never created or written). Null if there is no such record. */
+export function readOther(dataDir: string, name: string): Action[] | null {
+  const file = join(dataDir, 'tournaments', name);
+  if (!NAME.test(name) || !existsSync(file)) return null;
+  const actions: Action[] = [];
+  for (const raw of readFileSync(file, 'utf8').split('\n')) {
+    if (!raw.trim()) continue;
+    try {
+      const o = JSON.parse(raw) as Partial<Line>;
+      if (o.a && typeof o.a === 'object') actions.push(o.a as Action);
+    } catch { /* damaged line */ }
+  }
+  return actions;
+}
+
 /** The last tournament name written in a record, without replaying it: for the list of files. */
 export function lastName(file: string): string {
   let name = '';

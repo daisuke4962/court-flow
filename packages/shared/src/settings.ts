@@ -118,15 +118,7 @@ export function checkSettings(s: Settings): Problem[] {
   if (typeof s.venue !== 'string' || s.venue.length > 120) p('venue', 'range');
   if (!oneOf(s.events, ['K', 'P', 'KP'] as const)) p('events', 'format');
   if (!oneOf(s.order, ['poomsaeFirst', 'courtByCourt', 'parallel'] as const)) p('order', 'format');
-  const b = s.bout;
-  if (!b || typeof b !== 'object') p('bout', 'format');
-  else {
-    if (!int(b.rounds, 1, 5)) p('bout.rounds', 'range');
-    if (!int(b.roundSec, 30, 600)) p('bout.roundSec', 'range');
-    if (!int(b.breakSec, 0, 300)) p('bout.breakSec', 'range');
-    if (!int(b.slackPct, 0, 200)) p('bout.slackPct', 'range');
-    if (!int(b.changeSec, 0, 600)) p('bout.changeSec', 'range');
-  }
+  out.push(...checkBout(s.bout).map(f => ({ field: `bout${f ? '.' + f : ''}`, code: f ? 'range' as const : 'format' as const })));
   if (!int(s.poomsaeSec, 30, 1200)) p('poomsaeSec', 'range');
   if (!int(s.restMin, 0, 120)) p('restMin', 'range');
   if (!int(s.crossMin, 0, 120)) p('crossMin', 'range');
@@ -138,6 +130,18 @@ export function checkSettings(s: Settings): Problem[] {
   if (!isTime(s.mainFinalsFrom)) p('mainFinalsFrom', 'format');
   if (typeof s.publicNames !== 'boolean') p('publicNames', 'format');
   if (!oneOf(s.ageBase, ['eventDay', 'yearEnd'] as const)) p('ageBase', 'format');
+  return out;
+}
+
+/** The fields of a bout time that are out of range ('' when it is not a bout time at all). */
+export function checkBout(b: BoutTime): string[] {
+  if (!b || typeof b !== 'object') return [''];
+  const out: string[] = [];
+  if (!int(b.rounds, 1, 5)) out.push('rounds');
+  if (!int(b.roundSec, 30, 600)) out.push('roundSec');
+  if (!int(b.breakSec, 0, 300)) out.push('breakSec');
+  if (!int(b.slackPct, 0, 200)) out.push('slackPct');
+  if (!int(b.changeSec, 0, 600)) out.push('changeSec');
   return out;
 }
 

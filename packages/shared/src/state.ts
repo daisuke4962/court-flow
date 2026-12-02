@@ -11,6 +11,7 @@
 //  - Replaying skips an action that no longer checks (it says so) rather than stopping.
 import { checkDays, checkSettings, DEFAULT_SETTINGS, defaultDay, type Day, type Problem, type Settings } from './settings.ts';
 import { checkAthlete, checkEntry, type Athlete, type Entry } from './entries.ts';
+import { checkCategory, type Category } from './categories.ts';
 
 /** Bumped when the record's lines change in a way an older app could not read. */
 export const SCHEMA = 1;
@@ -28,17 +29,32 @@ export type Action =
   /** Adds an entry, or replaces the one with the same id. */
   | { t: 'entry'; entry: Entry }
   | { t: 'entryRemoved'; id: string }
-  | { t: 'withdrawn'; entryId: string; withdrawn: boolean };
+  | { t: 'withdrawn'; entryId: string; withdrawn: boolean }
+  /** Adds a category, or replaces the one with the same id (its entries stay in it). */
+  | { t: 'category'; category: Category }
+  /** Adds several categories at once (a series, a template, or those of an earlier tournament). */
+  | { t: 'categoriesAdded'; categories: Category[] }
+  /** Removes a category; its entries become unassigned. */
+  | { t: 'categoryRemoved'; id: string }
+  /** Moves a category to a place in the list (the order categories are shown and printed in). */
+  | { t: 'categoryMoved'; id: string; to: number }
+  /** Puts entries into categories (null takes them out). */
+  | { t: 'assign'; changes: [string, string | null][] }
+  /** Moves every entry of one category into another and removes the first. */
+  | { t: 'merge'; from: string; into: string };
 
 export interface State {
   settings: Settings;
   days: Day[];
   athletes: Athlete[];
   entries: Entry[];
+  categories: Category[];
+  /** Entry id -> category id. */
+  assigned: Record<string, string>;
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [] };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {} };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -98,6 +114,48 @@ export function check(s: State, a: Action): Refusal | null {
     case 'withdrawn':
       if (typeof a.withdrawn !== 'boolean') return invalid(['format']);
       return s.entries.some(x => x.id === a.entryId) ? null : { code: 'notFound' };
+    case 'category': {
+      const p = checkCategory(a.category, s.categories, s.days);
+      return p.length ? invalid(p) : null;
+    }
+    case 'categoriesAdded': {
+      if (!Array.isArray(a.categories) || a.categories.length + s.categories.length > 2000) return invalid(['tooMany']);
+      const all = [...s.categories];
+      for (const c of a.categories) {
+        if (all.some(x => x.id === c?.id)) return invalid([`id:${c?.id}`]);
+        const p = checkCategory(c, all, s.days);
+        if (p.length) return invalid([`${c?.name}:${p.join(',')}`]);
+        all.push(c);
+      }
+      return null;
+    }
+    case 'categoryRemoved':
+      return s.categories.some(c => c.id === a.id) ? null : { code: 'notFound' };
+    case 'categoryMoved':
+      if (!Number.isInteger(a.to) || a.to < 0 || a.to >= s.categories.length) return invalid(['to']);
+      return s.categories.some(c => c.id === a.id) ? null : { code: 'notFound' };
+    case 'assign': {
+      if (!Array.isArray(a.changes) || a.changes.length > 10000) return invalid(['format']);
+      const es = new Map(s.entries.map(e => [e.id, e]));
+      const cs = new Map(s.categories.map(c => [c.id, c]));
+      for (const ch of a.changes) {
+        if (!Array.isArray(ch) || ch.length !== 2) return invalid(['format']);
+        const [eid, cid] = ch;
+        const e = es.get(eid);
+        if (!e) return invalid([`entry:${eid}`]);
+        if (cid === null) continue;
+        const c = cs.get(cid);
+        if (!c) return invalid([`category:${cid}`]);
+        if (c.event !== e.event || c.type !== e.type) return invalid([`kind:${eid}`]);
+      }
+      return null;
+    }
+    case 'merge': {
+      const from = s.categories.find(c => c.id === a.from), into = s.categories.find(c => c.id === a.into);
+      if (!from || !into) return { code: 'notFound' };
+      if (from.id === into.id || from.event !== into.event || from.type !== into.type) return invalid(['kind']);
+      return null;
+    }
     default:
       return { code: 'unknown' };
   }
@@ -106,7 +164,31 @@ export function check(s: State, a: Action): Refusal | null {
 const upsert = <T extends { id: string }>(xs: T[], x: T) =>
   xs.some(y => y.id === x.id) ? xs.map(y => (y.id === x.id ? x : y)) : [...xs, x];
 
+/**
+ * Keeps the assignments true to what exists: an entry that is gone, or whose category is gone or no
+ * longer of its event and type, is taken out. Run after every change that could break one.
+ */
+function tidy(s: State): State {
+  const es = new Map(s.entries.map(e => [e.id, e]));
+  const cs = new Map(s.categories.map(c => [c.id, c]));
+  let changed = false;
+  const assigned: Record<string, string> = {};
+  for (const [eid, cid] of Object.entries(s.assigned)) {
+    const e = es.get(eid), c = cs.get(cid);
+    if (e && c && c.event === e.event && c.type === e.type) assigned[eid] = cid; else changed = true;
+  }
+  // Categories on a day that was removed go back to the first day.
+  const dayIds = new Set(s.days.map(d => d.id));
+  const lost = s.categories.some(c => c.dayId && !dayIds.has(c.dayId));
+  const categories = lost ? s.categories.map(c => (c.dayId && !dayIds.has(c.dayId) ? { ...c, dayId: '' } : c)) : s.categories;
+  return changed || lost ? { ...s, assigned, categories } : s;
+}
+
 export function apply(s: State, a: Action): State {
+  return tidy(applyRaw(s, a));
+}
+
+function applyRaw(s: State, a: Action): State {
   switch (a.t) {
     case 'settings': return { ...s, settings: a.settings };
     case 'days': return { ...s, days: a.days };
@@ -121,6 +203,24 @@ export function apply(s: State, a: Action): State {
     case 'entry': return { ...s, entries: upsert(s.entries, a.entry) };
     case 'entryRemoved': return { ...s, entries: s.entries.filter(e => e.id !== a.id) };
     case 'withdrawn': return { ...s, entries: s.entries.map(e => (e.id === a.entryId ? { ...e, withdrawn: a.withdrawn } : e)) };
+    case 'category': return { ...s, categories: upsert(s.categories, a.category) };
+    case 'categoriesAdded': return { ...s, categories: [...s.categories, ...a.categories] };
+    case 'categoryRemoved': return { ...s, categories: s.categories.filter(c => c.id !== a.id) };
+    case 'categoryMoved': {
+      const c = s.categories.find(x => x.id === a.id)!;
+      const rest = s.categories.filter(x => x.id !== a.id);
+      return { ...s, categories: [...rest.slice(0, a.to), c, ...rest.slice(a.to)] };
+    }
+    case 'assign': {
+      const assigned = { ...s.assigned };
+      for (const [eid, cid] of a.changes) { if (cid === null) delete assigned[eid]; else assigned[eid] = cid; }
+      return { ...s, assigned };
+    }
+    case 'merge': {
+      const assigned = { ...s.assigned };
+      for (const [eid, cid] of Object.entries(assigned)) if (cid === a.from) assigned[eid] = a.into;
+      return { ...s, assigned, categories: s.categories.filter(c => c.id !== a.from) };
+    }
   }
 }
 

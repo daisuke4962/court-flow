@@ -11,10 +11,10 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   apply, check, FIELDS, initialState, replay,
-  type ActRequest, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
+  type Action, type ActRequest, type CategoriesReply, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
   type SheetsReply, type State, type StateReply,
 } from '@court-flow/shared';
-import { Store, lastName } from './store.ts';
+import { Store, lastName, readOther } from './store.ts';
 import { readSheets, SheetReadError } from './sheet.ts';
 
 const PORT = Number(process.env.CF_PORT || process.env.PORT || 8790);
@@ -112,10 +112,12 @@ app.post('/api/files/new', (req, res) => {
     rev = 0;
     skipped = 0;
     if (keep) {
-      const carried = [
+      const carried: Action[] = [
         { t: 'settings', settings: { ...prev.settings, name: '', venue: '' } },
         { t: 'days', days: prev.days.map(d => ({ ...d, date: '' })) },
-      ] as const;
+        // The categories carry over too (the organiser's own, reused year to year); the entries do not.
+        ...(prev.categories.length ? [{ t: 'categoriesAdded' as const, categories: prev.categories }] : []),
+      ];
       for (const a of carried) {
         if (check(state, a)) continue;
         store.append(rev + 1, a);
@@ -129,6 +131,15 @@ app.post('/api/files/new', (req, res) => {
   }
   res.json(reply());
   broadcast();
+});
+
+/** The categories of another record, to reuse them. The record is replayed, not opened. */
+app.get('/api/files/categories', (req, res) => {
+  const name = String(req.query.file ?? '');
+  const actions = readOther(DATA_DIR, name);
+  if (!actions) return fail(res, 404, 'notFound');
+  const { state: st } = replay(actions);
+  res.json({ categories: st.categories, days: st.days } satisfies CategoriesReply);
 });
 
 app.post('/api/files/open', (req, res) => {
