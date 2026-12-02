@@ -38,6 +38,9 @@ export function CategoryDialog({ t, state, category, event, hasEntries, act, onC
     };
     const problems = checkCategory(next, state.categories, state.days);
     if (problems.length) { setErr(problems.map(p => t(PROBLEM[p] ?? 'cOther')).filter((v, i, a) => a.indexOf(v) === i).join(' ')); return; }
+    // A draw belongs to its format: changing the format ends it.
+    const draw = category ? state.draws[category.id] : undefined;
+    if (draw && next.format !== draw.format && !confirm(t(draw.locked ? 'formatDropsLocked' : 'formatDropsDraw', { name: category!.name }))) return;
     setBusy(true);
     try { await act({ t: 'category', category: next }); onClose(); }
     catch (e) { setErr(e instanceof ApiError && e.reply.error === 'stale' ? t('stale') : t('saveFailed')); }

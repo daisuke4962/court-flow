@@ -5,13 +5,14 @@ import { SettingsPage } from './Settings.tsx';
 import { Records } from './Records.tsx';
 import { EntriesPage } from './Entries.tsx';
 import { CategoriesPage } from './Categories.tsx';
+import { DrawPage } from './Draw.tsx';
 
 type Page = 'settings' | 'entries' | 'categories' | 'draw' | 'print';
 const PAGES: { id: Page; label: Key; ready: boolean }[] = [
   { id: 'settings', label: 'navSettings', ready: true },
   { id: 'entries', label: 'navEntries', ready: true },
   { id: 'categories', label: 'navCategories', ready: true },
-  { id: 'draw', label: 'navDraw', ready: false },
+  { id: 'draw', label: 'navDraw', ready: true },
   { id: 'print', label: 'navPrint', ready: false },
 ];
 
@@ -64,6 +65,7 @@ export function App() {
             : page === 'settings' ? <SettingsPage key={r.file} t={t} reply={r} act={tour.act} onDirty={setDirty} />
             : page === 'entries' ? <EntriesPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'categories' ? <CategoriesPage key={r.file} t={t} reply={r} act={tour.act} />
+            : page === 'draw' ? <DrawPage key={r.file} t={t} reply={r} act={tour.act} />
             : <p className="muted">{t('later')}</p>}
         </main>
       </div>

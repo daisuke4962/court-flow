@@ -12,6 +12,7 @@
 import { checkDays, checkSettings, DEFAULT_SETTINGS, defaultDay, type Day, type Problem, type Settings } from './settings.ts';
 import { checkAthlete, checkEntry, type Athlete, type Entry } from './entries.ts';
 import { checkCategory, type Category } from './categories.ts';
+import { checkDraw, type Draw } from './draw.ts';
 
 /** Bumped when the record's lines change in a way an older app could not read. */
 export const SCHEMA = 1;
@@ -40,9 +41,18 @@ export type Action =
   | { t: 'categoryMoved'; id: string; to: number }
   /** Puts entries into categories (null takes them out). */
   | { t: 'assign'; changes: [string, string | null][] }
-  /** Moves every entry of one category into another and removes the first. */
-  /** `category` is the target as the merge leaves it (see `widen`), carried so a replay gives the same. */
-  | { t: 'merge'; from: string; into: string; category?: Category };
+  /**
+   * Moves every entry of one category into another and removes the first. `category` is the target as
+   * the merge leaves it (see `widen`), carried so a replay gives the same.
+   */
+  | { t: 'merge'; from: string; into: string; category?: Category }
+  /** The seeds of a category, entry ids in seed order (entered by hand before the draw). */
+  | { t: 'seeds'; categoryId: string; entryIds: string[] }
+  /** Sets a category's draw: a new draw, or one changed by hand. The draw is made before, on the page. */
+  | { t: 'draw'; categoryId: string; draw: Draw }
+  | { t: 'drawLocked'; categoryId: string; locked: boolean }
+  /** Removes a draw that is not confirmed. */
+  | { t: 'drawRemoved'; categoryId: string };
 
 export interface State {
   settings: Settings;
@@ -52,10 +62,14 @@ export interface State {
   categories: Category[];
   /** Entry id -> category id. */
   assigned: Record<string, string>;
+  /** Category id -> seeded entry ids, in seed order. */
+  seeds: Record<string, string[]>;
+  /** Category id -> its draw. */
+  draws: Record<string, Draw>;
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {} };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {} };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -163,6 +177,27 @@ export function check(s: State, a: Action): Refusal | null {
       }
       return null;
     }
+    case 'seeds': {
+      if (!s.categories.some(c => c.id === a.categoryId)) return { code: 'notFound' };
+      if (!Array.isArray(a.entryIds) || new Set(a.entryIds).size !== a.entryIds.length) return invalid(['format']);
+      if (a.entryIds.some(id => s.assigned[id] !== a.categoryId)) return invalid(['member']);
+      return null;
+    }
+    case 'draw': {
+      const c = s.categories.find(x => x.id === a.categoryId);
+      if (!c) return { code: 'notFound' };
+      const members = new Set(Object.keys(s.assigned).filter(id => s.assigned[id] === c.id));
+      const problems = checkDraw(a.draw, c, members);
+      return problems.length ? invalid(problems) : null;
+    }
+    case 'drawLocked':
+      if (!s.draws[a.categoryId]) return { code: 'notFound' };
+      return typeof a.locked === 'boolean' ? null : invalid(['format']);
+    case 'drawRemoved': {
+      const d = s.draws[a.categoryId];
+      if (!d) return { code: 'notFound' };
+      return d.locked ? invalid(['locked']) : null;
+    }
     default:
       return { code: 'unknown' };
   }
@@ -173,7 +208,9 @@ const upsert = <T extends { id: string }>(xs: T[], x: T) =>
 
 /**
  * Keeps the assignments true to what exists: an entry that is gone, or whose category is gone or no
- * longer of its event and type, is taken out. Run after every change that could break one.
+ * longer of its event and type, is taken out. Seeds and draws keep only the category's own entries (a
+ * place left empty becomes a bye), and a draw goes when its category does or changes format. Run after
+ * every change.
  */
 function tidy(s: State): State {
   const es = new Map(s.entries.map(e => [e.id, e]));
@@ -188,7 +225,29 @@ function tidy(s: State): State {
   const dayIds = new Set(s.days.map(d => d.id));
   const lost = s.categories.some(c => c.dayId && !dayIds.has(c.dayId));
   const categories = lost ? s.categories.map(c => (c.dayId && !dayIds.has(c.dayId) ? { ...c, dayId: '' } : c)) : s.categories;
-  return changed || lost ? { ...s, assigned, categories } : s;
+  let out = changed || lost ? { ...s, assigned, categories } : s;
+
+  const own = (cid: string) => (id: string | null) => id !== null && out.assigned[id] === cid;
+  let seedsChanged = false;
+  const seeds: Record<string, string[]> = {};
+  for (const [cid, ids] of Object.entries(out.seeds)) {
+    const kept = cs.has(cid) ? ids.filter(own(cid)) : [];
+    if (kept.length !== ids.length || !kept.length) seedsChanged = true;
+    if (kept.length) seeds[cid] = kept;
+  }
+  let drawsChanged = false;
+  const draws: Record<string, Draw> = {};
+  for (const [cid, d] of Object.entries(out.draws)) {
+    const c = out.categories.find(x => x.id === cid);
+    if (!c || c.format !== d.format) { drawsChanged = true; continue; }
+    const mine = own(cid);
+    if (d.slots.every(x => x === null || mine(x))) { draws[cid] = d; continue; }
+    drawsChanged = true;
+    draws[cid] = { ...d, slots: d.format === 'bracket' ? d.slots.map(x => (mine(x) ? x : null)) : d.slots.filter(mine) };
+  }
+  if (seedsChanged) out = { ...out, seeds };
+  if (drawsChanged) out = { ...out, draws };
+  return out;
 }
 
 export function apply(s: State, a: Action): State {
@@ -213,6 +272,14 @@ function applyRaw(s: State, a: Action): State {
     case 'category': return { ...s, categories: upsert(s.categories, a.category) };
     case 'categoriesAdded': return { ...s, categories: [...s.categories, ...a.categories] };
     case 'categoryRemoved': return { ...s, categories: s.categories.filter(c => c.id !== a.id) };
+    case 'seeds': return { ...s, seeds: { ...s.seeds, [a.categoryId]: a.entryIds } };
+    case 'draw': return { ...s, draws: { ...s.draws, [a.categoryId]: a.draw } };
+    case 'drawLocked': return { ...s, draws: { ...s.draws, [a.categoryId]: { ...s.draws[a.categoryId], locked: a.locked } } };
+    case 'drawRemoved': {
+      const draws = { ...s.draws };
+      delete draws[a.categoryId];
+      return { ...s, draws };
+    }
     case 'categoryMoved': {
       const c = s.categories.find(x => x.id === a.id)!;
       const rest = s.categories.filter(x => x.id !== a.id);
