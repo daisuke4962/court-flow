@@ -1,0 +1,187 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  buildModel, clock, decode, quickPlan, toIds, toOrders,
+  type Action, type CourtKind, type Plan, type StateReply,
+} from '@court-flow/shared';
+import type { Key, T } from '../src/i18n.ts';
+import type { PlanReply, PlanRequest } from '../src/planner.worker.ts';
+
+const KIND: Record<CourtKind, Key> = { K: 'schKindK', P: 'schKindP', KP: 'schKindKP' };
+const BUDGETS = [5, 15, 30];
+
+export function SchedulePage({ t, reply, act }: { t: T; reply: StateReply; act: (...a: Action[]) => Promise<void> }) {
+  const s = reply.state;
+  const [dayId, setDayId] = useState(s.days[0].id);
+  const day = s.days.find(d => d.id === dayId) ?? s.days[0];
+  const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [budget, setBudget] = useState(15);
+  const [running, setRunning] = useState<{ until: number } | null>(null);
+  const [, tick] = useState(0);
+  const worker = useRef<Worker | null>(null);
+
+  const M = useMemo(() => buildModel(s, day.id), [s, day.id]);
+  const plan: Plan | undefined = s.plans[day.id];
+  const orders = useMemo(() => (plan ? toOrders(M, plan.courts) : null), [M, plan]);
+  const sch = useMemo(() => (orders ? decode(M, orders) : null), [M, orders]);
+  const name = (id: string) => s.categories.find(c => c.id === id)?.name ?? '?';
+  const placed = new Set(orders?.flat() ?? []);
+  const unplaced = M.divisions.map((_, i) => i).filter(i => !placed.has(i));
+
+  useEffect(() => () => worker.current?.terminate(), []);
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => tick(x => x + 1), 500);
+    return () => clearInterval(id);
+  }, [running]);
+
+  const save = async (courts: string[][], how: Plan['how'] = 'hand') => {
+    try { await act({ t: 'plan', dayId: day.id, plan: { courts, how } }); return true; }
+    catch { setNote({ kind: 'err', text: t('saveFailed') }); return false; }
+  };
+  const edit = (f: (o: number[][]) => void) => {
+    const o = (orders ?? M.courts.map(() => [])).map(x => [...x]);
+    f(o);
+    return save(toIds(M, o));
+  };
+
+  const runAuto = () => {
+    worker.current?.terminate();
+    const w = new Worker(new URL('../src/planner.worker.ts', import.meta.url), { type: 'module' });
+    worker.current = w;
+    const budgetMs = budget * 1000;
+    setRunning({ until: Date.now() + budgetMs });
+    setNote(null);
+    // A hard stop, in case the planner ever overruns its time.
+    const guard = setTimeout(() => { w.terminate(); setRunning(null); setNote({ kind: 'err', text: t('schAutoFailed') }); }, budgetMs + 15000);
+    w.onmessage = async (ev: MessageEvent<PlanReply>) => {
+      clearTimeout(guard); w.terminate(); worker.current = null; setRunning(null);
+      const r = ev.data;
+      if (plan && !r.improved) { setNote({ kind: 'ok', text: t('schAutoNoBetter') }); return; }
+      if (await save(r.courts, 'auto')) setNote({ kind: 'ok', text: t('schAutoDone', { end: clock(r.end), n: r.evals.toLocaleString() }) });
+    };
+    w.onerror = () => { clearTimeout(guard); w.terminate(); setRunning(null); setNote({ kind: 'err', text: t('schAutoFailed') }); };
+    w.postMessage({ state: s, dayId: day.id, budgetMs, seed: Math.floor(Math.random() * 2 ** 31) } satisfies PlanRequest);
+  };
+  const cancel = () => { worker.current?.terminate(); worker.current = null; setRunning(null); };
+
+  const target = M.endTarget;
+  const end = sch?.end_ ?? null;
+  const estimated = M.divisions.filter(d => d.estimated).length;
+  // Each court's categories in the order they start (the order of events can put a later one first).
+  const shown = useMemo(() => (orders && sch ? orders.map(l => [...l].sort((a, b) =>
+    (sch.divStart[a] < 0 ? Infinity : sch.divStart[a]) - (sch.divStart[b] < 0 ? Infinity : sch.divStart[b]))) : []), [orders, sch]);
+  const finalsOf = (d: number) => M.divTasks[d].filter(i => M.detach[i] && sch && sch.court[i] >= 0);
+
+  return (
+    <div className="entries">
+      {s.days.length > 1 && (
+        <div className="choice" role="tablist">
+          {s.days.map((d, i) => (
+            <button key={d.id} className={d.id === day.id ? 'on' : ''} onClick={() => { setDayId(d.id); setNote(null); }}>
+              {t('day', { n: i + 1 })}{d.date && ` ${d.date}`}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="toolbar">
+        {running ? <>
+          <span className="busy">{t('schAutoRunning', { n: Math.max(0, Math.ceil((running.until - Date.now()) / 1000)) })}</span>
+          <button className="btn" onClick={cancel}>{t('schCancel')}</button>
+        </> : <>
+          <button className="btn primary" disabled={!M.divisions.length} onClick={runAuto}>{t('schAuto')}</button>
+          <select className="field narrow" value={budget} onChange={e => setBudget(+e.target.value)} aria-label={t('schBudget')}>
+            {BUDGETS.map(b => <option key={b} value={b}>{t('schSec', { n: b })}</option>)}
+          </select>
+          <button className="btn" disabled={!M.divisions.length} onClick={() => save(toIds(M, quickPlan(M)), 'auto')}>{t('schQuick')}</button>
+          <span className="spacer" />
+          {plan && <button className="btn ghost" onClick={() => confirm(t('schClearConfirm')) && act({ t: 'planRemoved', dayId: day.id })}>{t('schClear')}</button>}
+        </>}
+      </div>
+      {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
+
+      <div className="summary">
+        {t('schStart', { t: clock(M.start) })}
+        {end !== null && <> · {t('schEnd', { t: clock(end) })}</>}
+        {end !== null && target !== null && (end > target
+          ? <span className="warn-text"> · {t('schOver', { t: clock(target), m: Math.ceil((end - target) / 60) })}</span>
+          : <span className="muted"> · {t('schWithin', { t: clock(target), m: Math.floor((target - end) / 60) })}</span>)}
+        {plan && <span className="muted small"> · {t(plan.how === 'auto' ? 'schHowAuto' : 'schHowHand')}</span>}
+      </div>
+      <p className="help">
+        {t('schHelp', { cap: M.cap })}
+        {M.lunch && ` ${t('schLunch', { s: clock(M.lunch[0]), e: clock(M.lunch[1]) })}`}
+        {M.finalsFrom !== null && ` ${t('schFinalsNote', { c: M.finalsCourt + 1, t: clock(M.finalsFrom) })}`}
+        {estimated > 0 && ` ${t('schEstimatedNote', { n: estimated })}`}
+      </p>
+
+      {!M.divisions.length && <p className="muted">{t('schNoCats')}</p>}
+      {M.divisions.length > 0 && !plan && <p className="muted">{t('schNoPlan')}</p>}
+      {sch && sch.stuck.length > 0 && <p className="warn-text small">{t('schStuck', { names: sch.stuck.map(d => name(M.divisions[d].catId)).join('、') })}</p>}
+
+      {plan && orders && sch && (
+        <div className="courts" style={{ gridTemplateColumns: `repeat(${M.courts.length}, minmax(200px, 1fr))` }}>
+          {M.courts.map((kind, c) => (
+            <section key={c} className="court">
+              <header>
+                <b>{t('schCourt', { n: c + 1 })}</b> <span className="muted small">{t(KIND[kind])}</span>
+                <div className="small">{sch.court.includes(c) ? t('schCourtEnd', { t: clock(sch.courtEnd[c]) }) : t('schEmpty')}</div>
+              </header>
+              {shown[c].map((d, i) => {
+                const dv = M.divisions[d];
+                // ↑ and ↓ swap with the card shown next to it, unless the order of events already decides which goes first.
+                const canSwap = (e: number | undefined) => e !== undefined && (M.order === 'parallel' || M.divisions[e].kind === dv.kind);
+                const swap = (e: number) => edit(o => { const a = o[c].indexOf(d), b = o[c].indexOf(e); [o[c][a], o[c][b]] = [o[c][b], o[c][a]]; });
+                const fin = finalsOf(d);
+                const own = M.divTasks[d].filter(x => !fin.includes(x));
+                return (
+                  <div key={dv.catId} className={`slotcard ${dv.kind === 'P' ? 'pk' : ''}`}>
+                    <div className="row nowrap">
+                      <b className="grow">{name(dv.catId)}</b>
+                      <span className="muted small">{dv.n}</span>
+                    </div>
+                    <div className="small">
+                      {sch.divStart[d] < 0 ? t('schNotRun')
+                        : own.length ? t('schSpan', { s: clock(Math.min(...own.map(x => sch.start[x]))), e: clock(Math.max(...own.map(x => sch.end[x]))) })
+                        : t('schFinalOnly')}
+                      <span className="muted"> · {t('schBouts', { n: M.divTasks[d].length })}</span>
+                      {dv.estimated && <span className="tag st-none">{t('schEstimated')}</span>}
+                    </div>
+                    {fin.length > 0 && <div className="small muted">{t('schFinal', { t: clock(Math.min(...fin.map(x => sch.start[x]))), c: M.finalsCourt + 1 })}</div>}
+                    <div className="row cardbtns">
+                      <button className="btn sm" title={t('moveUp')} disabled={!canSwap(shown[c][i - 1])} onClick={() => swap(shown[c][i - 1])}>↑</button>
+                      <button className="btn sm" title={t('moveDown')} disabled={!canSwap(shown[c][i + 1])} onClick={() => swap(shown[c][i + 1])}>↓</button>
+                      <select className="field narrow" value="" onChange={e => {
+                        const to = +e.target.value;
+                        if (e.target.value !== '') edit(o => { o[c].splice(o[c].indexOf(d), 1); o[to].push(d); });
+                      }}>
+                        <option value="">{t('schMoveTo')}</option>
+                        {M.eligible[d].filter(x => x !== c).map(x => <option key={x} value={x}>{t('schCourt', { n: x + 1 })}</option>)}
+                      </select>
+                      <button className="btn sm ghost" onClick={() => edit(o => { o[c].splice(o[c].indexOf(d), 1); })}>{t('schTakeOff')}</button>
+                    </div>
+                  </div>
+                );
+              })}
+            </section>
+          ))}
+        </div>
+      )}
+
+      {plan && unplaced.length > 0 && (
+        <div className="subcard warnbox">
+          <b>{t('schUnplaced')}</b>
+          {unplaced.map(d => (
+            <div key={d} className="row">
+              <span className="grow">{name(M.divisions[d].catId)} <span className="muted small">{M.divisions[d].n}</span></span>
+              <select className="field narrow" value="" onChange={e => { const to = +e.target.value; if (e.target.value !== '') edit(o => { o[to].push(d); }); }}>
+                <option value="">{t('schPut')}</option>
+                {M.eligible[d].map(x => <option key={x} value={x}>{t('schCourt', { n: x + 1 })}</option>)}
+              </select>
+            </div>
+          ))}
+        </div>
+      )}
+      {M.idle.length > 0 && <p className="muted small">{t('schIdle', { names: M.idle.map(name).join('、') })}</p>}
+    </div>
+  );
+}

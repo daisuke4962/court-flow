@@ -14,6 +14,13 @@ import { checkAthlete, checkEntry, type Athlete, type Entry } from './entries.ts
 import { checkCategory, type Category } from './categories.ts';
 import { checkDraw, type Draw } from './draw.ts';
 
+/** A day's plan: the categories each court takes, in order. The times are worked out from it. */
+export interface Plan {
+  courts: string[][];
+  /** Made by hand, or by the automatic planner (then possibly changed by hand). */
+  how: 'hand' | 'auto';
+}
+
 /** Bumped when the record's lines change in a way an older app could not read. */
 export const SCHEMA = 1;
 export const MAX_IMPORT = 5000;
@@ -52,7 +59,10 @@ export type Action =
   | { t: 'draw'; categoryId: string; draw: Draw }
   | { t: 'drawLocked'; categoryId: string; locked: boolean }
   /** Removes a draw that is not confirmed. */
-  | { t: 'drawRemoved'; categoryId: string };
+  | { t: 'drawRemoved'; categoryId: string }
+  /** Sets a day's plan (made by hand, or found by the automatic planner on the page). */
+  | { t: 'plan'; dayId: string; plan: Plan }
+  | { t: 'planRemoved'; dayId: string };
 
 export interface State {
   settings: Settings;
@@ -66,10 +76,12 @@ export interface State {
   seeds: Record<string, string[]>;
   /** Category id -> its draw. */
   draws: Record<string, Draw>;
+  /** Day id -> its plan. */
+  plans: Record<string, Plan>;
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {} };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {} };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -193,6 +205,20 @@ export function check(s: State, a: Action): Refusal | null {
     case 'drawLocked':
       if (!s.draws[a.categoryId]) return { code: 'notFound' };
       return typeof a.locked === 'boolean' ? null : invalid(['format']);
+    case 'plan': {
+      const day = s.days.find(d => d.id === a.dayId);
+      if (!day) return { code: 'notFound' };
+      const p = a.plan;
+      if (!p || !['hand', 'auto'].includes(p.how) || !Array.isArray(p.courts) || p.courts.length !== day.courts
+        || p.courts.some(c => !Array.isArray(c))) return invalid(['format']);
+      const ids = p.courts.flat();
+      if (new Set(ids).size !== ids.length) return invalid(['twice']);
+      const first = s.days[0]?.id;
+      if (ids.some(id => { const c = s.categories.find(x => x.id === id); return !c || (c.dayId || first) !== day.id; })) return invalid(['category']);
+      return null;
+    }
+    case 'planRemoved':
+      return s.plans[a.dayId] ? null : { code: 'notFound' };
     case 'drawRemoved': {
       const d = s.draws[a.categoryId];
       if (!d) return { code: 'notFound' };
@@ -247,6 +273,20 @@ function tidy(s: State): State {
   }
   if (seedsChanged) out = { ...out, seeds };
   if (drawsChanged) out = { ...out, draws };
+
+  // Plans keep only their day's categories, one list per court (a removed court's categories come off).
+  let plansChanged = false;
+  const plans: Record<string, Plan> = {};
+  const firstDay = out.days[0]?.id;
+  const dayOfCat = new Map(out.categories.map(c => [c.id, c.dayId || firstDay]));
+  for (const [dayId, p] of Object.entries(out.plans)) {
+    const day = out.days.find(d => d.id === dayId);
+    if (!day) { plansChanged = true; continue; }
+    const courts = Array.from({ length: day.courts }, (_, i) => (p.courts[i] ?? []).filter(id => dayOfCat.get(id) === dayId));
+    const same = courts.length === p.courts.length && courts.every((c, i) => c.length === p.courts[i].length);
+    if (same) plans[dayId] = p; else { plansChanged = true; plans[dayId] = { ...p, courts }; }
+  }
+  if (plansChanged) out = { ...out, plans };
   return out;
 }
 
@@ -275,6 +315,12 @@ function applyRaw(s: State, a: Action): State {
     case 'seeds': return { ...s, seeds: { ...s.seeds, [a.categoryId]: a.entryIds } };
     case 'draw': return { ...s, draws: { ...s.draws, [a.categoryId]: a.draw } };
     case 'drawLocked': return { ...s, draws: { ...s.draws, [a.categoryId]: { ...s.draws[a.categoryId], locked: a.locked } } };
+    case 'plan': return { ...s, plans: { ...s.plans, [a.dayId]: a.plan } };
+    case 'planRemoved': {
+      const plans = { ...s.plans };
+      delete plans[a.dayId];
+      return { ...s, plans };
+    }
     case 'drawRemoved': {
       const draws = { ...s.draws };
       delete draws[a.categoryId];

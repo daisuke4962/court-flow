@@ -226,3 +226,14 @@ button.bslot:hover{background:#f6f9ff}
   .perpage .sheet.flow{break-after:page;page-break-after:always;margin-bottom:0}
   .sheet:last-child{break-after:auto;page-break-after:auto}
 }
+/* timetable */
+.busy{font-weight:600;color:var(--accent)}
+.courts{display:grid;gap:10px;overflow-x:auto;align-items:start}
+.court{border:1px solid var(--line);border-radius:10px;background:#fbfcfd;padding:8px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.court header{padding:2px 4px 6px;border-bottom:1px solid var(--line)}
+.slotcard{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;background:#fff;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+.slotcard.pk{border-left-color:#8a5cc2}
+.slotcard .tag{margin-left:6px}
+.cardbtns{gap:4px}
+.cardbtns .btn.sm{padding:0 8px}
+.cardbtns .field.narrow{width:auto;height:30px;font-size:13px;padding:0 6px}
