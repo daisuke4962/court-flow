@@ -6,6 +6,7 @@ import { Records } from './Records.tsx';
 import { EntriesPage } from './Entries.tsx';
 import { CategoriesPage } from './Categories.tsx';
 import { DrawPage } from './Draw.tsx';
+import { PrintPage } from './Print.tsx';
 
 type Page = 'settings' | 'entries' | 'categories' | 'draw' | 'print';
 const PAGES: { id: Page; label: Key; ready: boolean }[] = [
@@ -13,13 +14,13 @@ const PAGES: { id: Page; label: Key; ready: boolean }[] = [
   { id: 'entries', label: 'navEntries', ready: true },
   { id: 'categories', label: 'navCategories', ready: true },
   { id: 'draw', label: 'navDraw', ready: true },
-  { id: 'print', label: 'navPrint', ready: false },
+  { id: 'print', label: 'navPrint', ready: true },
 ];
 
 export function App() {
   const { t, lang, setLang } = useLang();
   const tour = useTournament();
-  const [page, setPage] = useState<Page>('settings');
+  const [page, setPage] = useState<Page>(() => PAGES.find(p => location.hash.split('-')[0] === `#${p.id}`)?.id ?? 'settings');
   const [records, setRecords] = useState(false);
   // A page with unsaved edits says so here, so the app can warn before they are lost.
   const [dirty, setDirty] = useState(false);
@@ -66,6 +67,7 @@ export function App() {
             : page === 'entries' ? <EntriesPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'categories' ? <CategoriesPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'draw' ? <DrawPage key={r.file} t={t} reply={r} act={tour.act} />
+            : page === 'print' ? <PrintPage key={r.file} t={t} reply={r} act={tour.act} />
             : <p className="muted">{t('later')}</p>}
         </main>
       </div>

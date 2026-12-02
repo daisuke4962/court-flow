@@ -177,3 +177,52 @@ button.bslot:hover{background:#f6f9ff}
 .orderlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;min-width:260px}
 .orderlist .bslot{border:1px solid var(--line);border-radius:8px}
 .rrlist{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:14px}
+
+/* print page */
+.printpage{display:flex;flex-direction:column;gap:14px}
+.printctl{display:flex;flex-direction:column;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.catpick summary{cursor:pointer;font-weight:600;font-size:14px}
+.catpick > .row{margin:8px 0}
+.catchecks{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 12px;font-size:14px}
+.exportrow{border-top:1px solid var(--line);padding-top:8px}
+.printroot{display:flex;flex-direction:column;align-items:center;gap:16px}
+.sheet{width:210mm;min-height:297mm;background:#fff;padding:10mm;box-shadow:0 1px 4px rgba(0,0,0,.15);color:#000;display:flex;flex-direction:column;gap:3mm}
+.sheet.flow{min-height:0}
+.sheethead .tourn{display:flex;justify-content:space-between;font-size:11pt}
+.sheethead h1{font-size:17pt;margin:1mm 0}
+.sheethead h1 small{font-size:11pt;font-weight:600;margin-left:3mm}
+.sheethead .meta{font-size:10pt;color:#333}
+.draft{margin-left:3mm;border:1.5px solid #000;padding:0 2mm;font-weight:700}
+.ptable{border-collapse:collapse;width:100%;font-size:10pt}
+.ptable th,.ptable td{border:0.6pt solid #555;padding:1.2mm 1.5mm;text-align:left;vertical-align:middle}
+.ptable th{background:#eee;font-weight:700;white-space:nowrap}
+.ptable .n{text-align:right;width:9mm}
+.ptable .box{width:14mm}
+.ptable .cell{width:11mm;text-align:center}
+.ptable .score{width:17mm}
+.ptable td.self{background:#bbb}
+.ptable tr.off td{color:#666}
+.ptable tr.off b{text-decoration:line-through}
+.ptable tr{break-inside:avoid}
+.bsvg{width:100%;height:auto;align-self:flex-start}
+.bsvg line{stroke:#000;stroke-width:1.2}
+.bsvg line.win{stroke-width:2.4}
+.bsvg text{font-size:15px;fill:#000;font-family:inherit}
+.bsvg text.no{font-size:12px;fill:#444}
+.bsvg text.cl{font-size:12px;fill:#333}
+.bsvg text.off{text-decoration:line-through;fill:#666}
+.finalhead{font-size:13pt;margin:4mm 0 1mm}
+.sheetfoot{font-size:10pt;margin:auto 0 0;color:#333}
+.rrprint{margin:0;padding-left:0;list-style:none;font-size:11pt;display:flex;flex-direction:column;gap:1mm}
+
+@page{size:A4 portrait;margin:8mm}
+@media print{
+  html,body{background:#fff}
+  .topbar,.side,.banner,.noprint{display:none !important}
+  .layout,.content,.host,.printpage{display:block;padding:0;margin:0;gap:0;background:#fff}
+  .printroot{display:block}
+  .sheet{width:auto;min-height:0;box-shadow:none;padding:0;break-after:page;page-break-after:always}
+  .sheet.flow{break-after:auto;page-break-after:auto;margin-bottom:8mm}
+  .perpage .sheet.flow{break-after:page;page-break-after:always;margin-bottom:0}
+  .sheet:last-child{break-after:auto;page-break-after:auto}
+}
