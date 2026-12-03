@@ -25,7 +25,7 @@ export const aheadText = (t: T, it: WaitItem, now: number) =>
   (it.ahead > 0 ? t('waitAhead', { n: it.ahead }) : it.start - now <= 300 ? t('waitOnCourt') : t('waitNext'));
 
 /** What the item is: bout number, time, category and round (a performer's place in the group). */
-export function ItemHead({ ctx, it, showCourt }: { ctx: WaitCtx; it: WaitItem; showCourt?: boolean }) {
+export function ItemHead({ ctx, it, showCourt, onCall }: { ctx: WaitCtx; it: WaitItem; showCourt?: boolean; onCall?: (it: WaitItem) => void }) {
   const { t, s } = ctx;
   const cat = s.categories.find(c => c.id === it.catId);
   const group = it.bout.label.kind === 'score';
@@ -37,6 +37,7 @@ export function ItemHead({ ctx, it, showCourt }: { ctx: WaitCtx; it: WaitItem; s
       <span className="small">{clock(it.start)}</span>
       <span className="grow small">{cat?.name ?? '?'} · {roundText(it.bout.label, t)}{group && place > 0 && ` · ${t('waitPerformer', { n: place })}`}</span>
       <span className={`small ${it.ahead <= 1 ? 'warn-text' : 'muted'}`}>{aheadText(t, it, ctx.now)}</span>
+      {onCall && it.sides.some(Boolean) && <button className="btn sm callbtn" onClick={() => onCall(it)} title={t('callHelp')}>🔊 {t('callBtn')}</button>}
     </div>
   );
 }
@@ -75,8 +76,10 @@ export function Who({ ctx, it, i, onToggle, big }: { ctx: WaitCtx; it: WaitItem;
 }
 
 /** Each court's items up to `upTo` bouts ahead, a column per court. */
-export function WaitBoard({ ctx, queues, courts, upTo, onToggle }: {
+export function WaitBoard({ ctx, queues, courts, upTo, onToggle, onCall }: {
   ctx: WaitCtx; queues: WaitItem[][]; courts?: number[]; upTo: number; onToggle?: (it: WaitItem, entryId: string, here: boolean) => void;
+  /** Reads the bout's call aloud (a button on each item). */
+  onCall?: (it: WaitItem) => void;
 }) {
   const { t } = ctx;
   const list = courts ?? queues.map((_, c) => c);
@@ -90,7 +93,7 @@ export function WaitBoard({ ctx, queues, courts, upTo, onToggle }: {
             {!items.length && <p className="muted small">{t('waitNoBouts')}</p>}
             {items.map(it => (
               <div key={`${it.catId}|${it.key}|${it.sides.join(',')}`} className={`witem ${it.ready.includes('missing') ? 'missing' : ''}`}>
-                <ItemHead ctx={ctx} it={it} />
+                <ItemHead ctx={ctx} it={it} onCall={onCall} />
                 {it.sides.map((_, i) => <Who key={i} ctx={ctx} it={it} i={i} onToggle={onToggle} />)}
               </div>
             ))}
@@ -102,7 +105,7 @@ export function WaitBoard({ ctx, queues, courts, upTo, onToggle }: {
 }
 
 /** HQ's alerts: competitors not here yet close to their bout. HQ decides what to do. */
-export function WaitAlerts({ ctx, alerts }: { ctx: WaitCtx; alerts: WaitItem[] }) {
+export function WaitAlerts({ ctx, alerts, onCall }: { ctx: WaitCtx; alerts: WaitItem[]; onCall?: (it: WaitItem) => void }) {
   const { t, es, athletes } = ctx;
   if (!alerts.length) return null;
   return (
@@ -112,6 +115,7 @@ export function WaitAlerts({ ctx, alerts }: { ctx: WaitCtx; alerts: WaitItem[] }
         <div key={`${it.catId}|${it.key}|${it.sides.join(',')}`} className="small">
           <b>{boutNo(it.bout)}</b> {t('schCourt', { n: it.court + 1 })} · {aheadText(t, it, ctx.now)} ·{' '}
           {it.sides.filter((id, i) => id && it.ready[i] === 'missing').map(id => `${shownName(es.get(id!), athletes)}（${clubText(es.get(id!)!, athletes)}）`).join('、')}
+          {onCall && <> <button className="btn sm callbtn" onClick={() => onCall(it)}>🔊 {t('callBtn')}</button></>}
         </div>
       ))}
     </div>

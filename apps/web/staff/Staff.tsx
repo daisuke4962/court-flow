@@ -12,6 +12,7 @@ import { dayUnderWay, nowSec, runningDay, useClock } from '../src/clock.ts';
 import { LANG_NAMES, useLang, type Lang, type T } from '../src/i18n.ts';
 import { METHOD_KEY } from '../src/names.ts';
 import { ItemHead, WaitBoard, Who, type WaitCtx } from '../src/Waiting.tsx';
+import { useCaller } from '../src/Announce.tsx';
 
 type Role = { court: number } | 'waiting';
 
@@ -114,6 +115,7 @@ function DayView({ t, s, day, now, role, act }: {
       return false;
     }
   };
+  const caller = useCaller(t);
   const toggle = (it: WaitItem, id: string, here: boolean) => { void send({ t: 'arrived', categoryId: it.catId, bout: it.key, entryId: id, here, at: nowSec() }); };
 
   return (
@@ -122,7 +124,8 @@ function DayView({ t, s, day, now, role, act }: {
       {role === 'waiting' ? (
         <>
           <p className="help">{t('staffWaitingHelp', { n: set.callAhead })}</p>
-          <WaitBoard ctx={ctx} queues={queues} upTo={set.callAhead} onToggle={toggle} />
+          <WaitBoard ctx={ctx} queues={queues} upTo={set.callAhead} onToggle={toggle} onCall={it => caller.call(ctx, it)} />
+          {caller.bar}
         </>
       ) : role.court >= queues.length ? (
         <p className="muted">{t('staffNoCourt')}</p>

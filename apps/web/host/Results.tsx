@@ -14,6 +14,7 @@ import { clubText } from './Sheets.tsx';
 import { roundText } from './TimeSheets.tsx';
 import { METHOD_KEY } from '../src/names.ts';
 import { WaitAlerts, WaitBoard, type WaitCtx } from '../src/Waiting.tsx';
+import { useCaller } from '../src/Announce.tsx';
 
 /** How many times the day is run for the time ranges. */
 const RUNS = 100;
@@ -41,6 +42,7 @@ export function ResultsPage({ t, reply, act }: { t: T; reply: StateReply; act: (
   const set = s.settings;
   const queues = useMemo(() => (tt && live ? courtQueues(s, tt, Math.max(set.waitAhead, set.alertAhead) + 1) : null), [s, tt, live, set.waitAhead, set.alertAhead]);
   const [showWait, setShowWait] = useState(true);
+  const caller = useCaller(t);
   const fc = useMemo(() => (tt && live ? forecast(tt.M, toOrders(tt.M, s.plans[day.id].courts), RUNS, seeded()) : null), [tt, live, s.plans, day.id]);
   const dayCats = useMemo(() => s.categories.filter(c => (c.dayId || s.days[0].id) === day.id), [s.categories, s.days, day.id]);
   // Every category's bouts with their sides, by "category|bout".
@@ -114,7 +116,8 @@ export function ResultsPage({ t, reply, act }: { t: T; reply: StateReply; act: (
         <span className="muted">{t('resProgress', { done, total })}</span>
       </div>
       {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
-      {tt && queues && <WaitAlerts ctx={{ t, s, tt, es, athletes, now }} alerts={waitAlerts(queues, set.alertAhead, now)} />}
+      {tt && queues && <WaitAlerts ctx={{ t, s, tt, es, athletes, now }} alerts={waitAlerts(queues, set.alertAhead, now)} onCall={it => caller.call({ t, s, tt, es, athletes, now }, it)} />}
+      {caller.bar}
       {tt && live && fc && <Progress t={t} tt={tt} fc={fc} now={now} pub={s.published[day.id]} catName={id => s.categories.find(c => c.id === id)?.name ?? '?'} />}
       {tt && queues && (
         <section className="subcard">
@@ -125,7 +128,8 @@ export function ResultsPage({ t, reply, act }: { t: T; reply: StateReply; act: (
             <button className="btn sm" onClick={() => setShowWait(!showWait)}>{showWait ? t('close') : t('waitShow')}</button>
           </div>
           {showWait && <WaitBoard ctx={{ t, s, tt, es, athletes, now } satisfies WaitCtx} queues={queues} upTo={set.waitAhead}
-            onToggle={(it, id, here) => send({ t: 'arrived', categoryId: it.catId, bout: it.key, entryId: id, here, at: nowSec() }, true)} />}
+            onToggle={(it, id, here) => send({ t: 'arrived', categoryId: it.catId, bout: it.key, entryId: id, here, at: nowSec() }, true)}
+            onCall={it => caller.call({ t, s, tt, es, athletes, now }, it)} />}
           {showWait && <p className="help">{t('waitTapHelp')}</p>}
         </section>
       )}

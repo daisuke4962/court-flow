@@ -60,6 +60,13 @@ h2{font-size:18px;margin:0}
 .banner.warn{background:#fff4d6;color:#6b4a00}
 .practicebar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 18px;font-size:14px;background:repeating-linear-gradient(-45deg,#ffe08a 0 14px,#ffd666 14px 28px);color:#4a3400}
 .practicebar b{font-size:15px}
+.callbtn{padding:2px 8px}
+.callbar{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);width:min(760px,calc(100vw - 24px));z-index:50;background:#182234;color:#fff;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.callbar .calltext{font-size:15px;line-height:1.5}
+.callbar .btn{background:#26334a;border-color:#3a4a66;color:#fff}
+.callbar summary{cursor:pointer;color:#c9d4e6}
+.callbar .warn-text{color:#ffd666}
+.callbar .field{color:var(--fg)}
 .tag.practice{color:#6b4a00;background:#ffe08a}
 .mpractice{background:#ffd666;color:#4a3400;border-radius:6px;padding:.1em .6em;font-size:.9em;font-weight:700}
 .layout{flex:1;display:flex;min-height:0}
@@ -380,7 +387,7 @@ button.who:active{filter:brightness(.95)}
 
 @media print{
   html,body{background:#fff}
-  .topbar,.side,.banner,.noprint{display:none !important}
+  .topbar,.side,.banner,.noprint,.callbar,.practicebar{display:none !important}
   .layout,.content,.host,.printpage{display:block;padding:0;margin:0;gap:0;background:#fff}
   .printroot{display:block}
   .sheet{width:auto;min-height:0;box-shadow:none;padding:0;break-after:page;page-break-after:always}
