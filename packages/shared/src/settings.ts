@@ -61,6 +61,12 @@ export interface Settings {
   /** Competitors' names on the public page outside the venue. Venue screens always show them. */
   publicNames: boolean;
   ageBase: AgeBase;
+  /** Competitors are called to the waiting area this many bouts ahead on their court. */
+  callAhead: number;
+  /** The waiting status shows this many bouts (or poomsae performers) ahead on each court. */
+  waitAhead: number;
+  /** HQ is told about a competitor not yet in this many bouts ahead (0: never). */
+  alertAhead: number;
 }
 
 export const MAX_COURTS = 8;
@@ -89,6 +95,9 @@ export const DEFAULT_SETTINGS: Settings = {
   mainFinalsFrom: '15:00',
   publicNames: false,
   ageBase: 'eventDay',
+  callAhead: 5,
+  waitAhead: 3,
+  alertAhead: 2,
 };
 
 /** The time one bout takes on the timetable, rounded up to the half minute. */
@@ -130,6 +139,9 @@ export function checkSettings(s: Settings): Problem[] {
   if (!isTime(s.mainFinalsFrom)) p('mainFinalsFrom', 'format');
   if (typeof s.publicNames !== 'boolean') p('publicNames', 'format');
   if (!oneOf(s.ageBase, ['eventDay', 'yearEnd'] as const)) p('ageBase', 'format');
+  if (!int(s.callAhead, 1, 20)) p('callAhead', 'range');
+  if (!int(s.waitAhead, 1, 10)) p('waitAhead', 'range');
+  if (!int(s.alertAhead, 0, 20)) p('alertAhead', 'range');
   return out;
 }
 

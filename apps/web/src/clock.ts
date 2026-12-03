@@ -13,11 +13,20 @@ const given = (() => {
 /** Whether the clock is a rehearsal one (from the address). */
 export const rehearsal = given !== null;
 
+/** Seconds the server's clock is ahead of this device's (staff devices set it from each reply). */
+let offset = 0;
+
+const localSec = () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); };
+
+/** Sets the clock by the server's time of day, so results from every device are stamped alike. */
+export function setServerNow(sec: number) {
+  if (Number.isFinite(sec)) offset = sec - localSec();
+}
+
 /** Seconds from midnight, now. */
 export function nowSec(): number {
   if (given !== null) return given + Math.floor((Date.now() - loaded) / 1000);
-  const d = new Date();
-  return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
+  return (localSec() + offset + 86400) % 86400;
 }
 
 /** Today as "2026-12-03". */

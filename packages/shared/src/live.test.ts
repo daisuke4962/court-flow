@@ -9,6 +9,8 @@ import { drawBracket } from './draw.ts';
 import { categoryBouts } from './results.ts';
 import { boutNumbers, dayKey, dayTimetable, numberBouts } from './bouts.ts';
 import { forecast } from './forecast.ts';
+import { courtQueues, performers, waitAlerts } from './waiting.ts';
+import { DEFAULT_SETTINGS } from './settings.ts';
 
 const lcg = (seed: number) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -153,4 +155,70 @@ test('time ranges: around the expected times, wider later in the day, fought bou
   const early = open.slice(0, 10).reduce((a, i) => a + w(i), 0), late = open.slice(-10).reduce((a, i) => a + w(i), 0);
   assert.ok(late > early, `${early} ${late}`);
   console.log(`forecast: ${M.tasks.length} bouts, 100 runs in ${ms.toFixed(0)} ms`);
+});
+
+test("waiting: each court's next bouts, who has come, who is on another court, and alerts", () => {
+  let s = day(16, 4, 11);
+  const M0 = buildModel(s, 'd1');
+  s = play(s, M0.start + 3600, 1);
+  const now = M0.start + 3600;
+  const tt = dayTimetable(s, 'd1', now)!;
+  const qs = courtQueues(s, tt, 4);
+  assert.equal(qs.length, 4);
+  for (const q of qs) {
+    q.forEach((it, k) => { assert.equal(it.ahead, k); assert.ok(it.ready.every(r => r === 'missing' || r === 'tbd' || r === 'elsewhere')); });
+    for (let k = 1; k < q.length; k++) assert.ok(q[k].start >= q[k - 1].start);
+  }
+  const it = qs.flat().find(x => x.sides[0] && x.ready[0] === 'missing')!;
+  assert.ok(it);
+  const id = it.sides[0]!;
+  // Arrive, and take it back.
+  assert.ok(check(s, { t: 'arrived', categoryId: it.catId, bout: it.key, entryId: id, here: false, at: now }), 'nothing to take back');
+  assert.ok(check(s, { t: 'arrived', categoryId: it.catId, bout: it.key, entryId: 'nobody', here: true, at: now }), 'not in the bout');
+  let s2 = ok(s, { t: 'arrived', categoryId: it.catId, bout: it.key, entryId: id, here: true, at: now });
+  const again = courtQueues(s2, dayTimetable(s2, 'd1', now)!, 4).flat().find(x => x.catId === it.catId && x.key === it.key && x.sides[0] === id)!;
+  assert.equal(again.ready[0], 'here');
+  s2 = ok(s2, { t: 'arrived', categoryId: it.catId, bout: it.key, entryId: id, here: false, at: now });
+  assert.deepEqual(s2.arrivals, {});
+  // Alerts: competitors not there yet, close to their bout.
+  const al = waitAlerts(qs, 2);
+  assert.ok(al.length > 0 && al.every(x => x.ahead <= 2 && x.ready.includes('missing')));
+  assert.deepEqual(waitAlerts(qs, 0), []);
+  assert.ok(waitAlerts(qs, 2, now).every(x => x.start - now <= 20 * 60));
+  assert.deepEqual(waitAlerts(qs, 2, now - 3 * 3600), []);
+  // A poomsae group comes one performer at a time.
+  const p = qs.flat().filter(x => x.bout.label.kind === 'score');
+  for (const x of p) assert.ok(performers(s, x.catId).includes(x.sides[0]!));
+  // An athlete in the bout on now on one court is "elsewhere" for a bout on another.
+  const onNow = qs[0][0].sides[0]!;
+  const athlete = s.entries.find(e => e.id === onNow)!.athleteIds[0];
+  const far = qs[1].find(x => x.ahead > 0 && x.sides[0])!;
+  const s3 = { ...s, entries: s.entries.map(e => (e.id === far.sides[0] ? { ...e, athleteIds: [...e.athleteIds, athlete] } : e)) };
+  const farNow = courtQueues(s3, tt, 4)[1][far.ahead];
+  assert.equal(farNow.ready[0], 'elsewhere');
+  let s5 = ok(s, { t: 'arrived', categoryId: it.catId, bout: it.key, entryId: id, here: true, at: now });
+  assert.ok(s5.arrivals[it.catId]);
+  // Old settings without the new fields still apply, with defaults.
+  const { callAhead: _c, waitAhead: _w, alertAhead: _a, ...old } = s5.settings;
+  s5 = ok(s5, { t: 'settings', settings: old as typeof s5.settings });
+  assert.equal(s5.settings.callAhead, DEFAULT_SETTINGS.callAhead);
+});
+
+test('a bout fought out of the planned order (kyorugi before the poomsae are over) leaves nothing unplaced', () => {
+  for (const seed of [2, 6, 13]) {
+    let s = day(10, 6, seed);
+    s = ok(s, { t: 'settings', settings: { ...s.settings, events: 'KP', order: 'poomsaeFirst' } });
+    // A competitor in both events: the kyorugi category and the poomsae one now wait for each other.
+    const M0 = buildModel(s, 'd1');
+    const k = M0.divisions.findIndex((d, i) => d.kind === 'K' && M0.divTasks[i].length >= 3), p = M0.divisions.findIndex(d => d.kind === 'P');
+    const kEntry = s.entries.find(e => s.assigned[e.id] === M0.divisions[k].catId)!;
+    const pEntry = s.entries.find(e => s.assigned[e.id] === M0.divisions[p].catId)!;
+    s = { ...s, entries: s.entries.map(e => (e.id === pEntry.id ? { ...e, athleteIds: [...e.athleteIds, ...kEntry.athleteIds] } : e)) };
+    // HQ runs that kyorugi category's first bout early.
+    const cb = categoryBouts(s, M0.divisions[k].catId)!.bouts.find(b => b.sides.every(x => x))!;
+    s = ok(s, { t: 'result', categoryId: M0.divisions[k].catId, bout: cb.key, result: { winner: cb.sides[0]!, method: 'pts', at: M0.start + 600 } });
+    const M = buildModel(s, 'd1', { now: M0.start + 900 });
+    const sch = decode(M, toOrders(M, s.plans.d1.courts));
+    assert.deepEqual(M.tasks.filter(t => sch.start[t.id] < 0).map(t => t.id), [], `seed ${seed}`);
+  }
 });

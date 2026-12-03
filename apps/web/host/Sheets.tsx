@@ -22,8 +22,8 @@ export function dateOf(c: Category, s: State): string {
   return d?.date ?? '';
 }
 
-export const clubText = (e: Entry, athletes: Map<string, Athlete>) =>
-  [...new Set(e.athleteIds.map(id => athletes.get(id)?.club ?? '').filter(Boolean))].join('・');
+export { clubText } from '../src/names.ts';
+import { clubText } from '../src/names.ts';
 
 /** The entries of a category in the order they are listed: the draw's order, else by reading. */
 export function listed(c: Category, x: SheetContext): { e: Entry; no: number | null }[] {

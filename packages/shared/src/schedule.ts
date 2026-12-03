@@ -361,18 +361,23 @@ export function decode(M: Model, orders: number[][]): Schedule {
     const L = M.lunch;
     return L && dur > LONG && s < L[1] && s + dur > L[0] ? s + dur + (L[1] - L[0]) : s + dur;
   };
+  // On the day, results can come in out of the planned order (HQ ran a bout early). If then nothing can
+  // start, the rules that make a category wait for others are let go for one bout rather than leaving
+  // the rest of the day unplaced.
+  let relaxed = false;
   function earliest(t: Task, c: number, base: number): number {
     let s = Math.max(base, readyAt[t.id]);
+    const hold = !relaxed && !opened[t.div];   // a category already under way is not held back by the order of events
     if (!opened[t.div]) s = Math.max(s, M.pubStart[t.div]);   // not before the published time
     if (detached(t) && t.label.kind === 'bout') s = Math.max(s, M.pubFinal[t.div]);   // nor a main-court final
     if (detached(t) && M.finalsFrom !== null) s = Math.max(s, M.finalsFrom);
     if (t.kind === 'K') {
-      if (order === 'poomsaeFirst') { if (pLeft > 0) return INF; if (pEnd >= 0) s = Math.max(s, pEnd + sw); }
-      else if (order === 'courtByCourt') { if (pLeftOn[c] > 0) return INF; if (pEndOn[c] >= 0) s = Math.max(s, pEndOn[c] + sw); }
+      if (order === 'poomsaeFirst') { if (pLeft > 0 && hold) return INF; if (pEnd >= 0 && !opened[t.div]) s = Math.max(s, pEnd + sw); }
+      else if (order === 'courtByCourt') { if (pLeftOn[c] > 0 && hold) return INF; if (pEndOn[c] >= 0 && !opened[t.div]) s = Math.max(s, pEndOn[c] + sw); }
     }
     for (const e of conflicts[t.div]) {
       if (!opened[e]) continue;
-      if (left[e] > 0) return INF;               // the other category is still running
+      if (left[e] > 0) { if (!relaxed) return INF; continue; }   // the other category is still running
       s = Math.max(s, divEnd[e] + cross);
     }
     for (let prev = -1; prev !== s;) {
@@ -439,6 +444,8 @@ export function decode(M: Model, orders: number[][]): Schedule {
         }
       }
     }
+    if (bt < 0 && n0 > 0 && !relaxed) { relaxed = true; n--; continue; }
+    relaxed = false;
     if (bt < 0) break;                            // nothing can start: what is left stays unplaced
     place(bt, bc, bs, lunchEnd(bs, tasks[bt].dur));
   }

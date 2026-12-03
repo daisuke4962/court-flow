@@ -2,7 +2,8 @@
 // Every change names the rev it was made from; if someone else changed the tournament first, the
 // server refuses it as stale and sends the current state, which the page then shows.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, CategoriesReply, ErrorReply, FilesReply, LearnedReply, Push, Refusal, SheetsReply, StateReply } from '@court-flow/shared';
+import type { Action, CategoriesReply, DevicesReply, ErrorReply, FilesReply, LearnedReply, Push, Refusal, SheetsReply, StaffReply, StateReply } from '@court-flow/shared';
+import { setServerNow } from './clock.ts';
 
 export class ApiError extends Error {
   constructor(readonly reply: ErrorReply, readonly status: number) { super(reply.error); }
@@ -41,6 +42,8 @@ export const api = {
   categoriesOf: (file: string) => call<CategoriesReply>(`/api/files/categories?file=${encodeURIComponent(file)}`),
   learned: () => call<LearnedReply>('/api/import/learned'),
   learn: (learned: LearnedReply['learned']) => call<LearnedReply>('/api/import/learned', { learned }),
+  devices: () => call<DevicesReply>('/api/devices'),
+  newKey: () => call<DevicesReply>('/api/devices/newKey', {}),
   /** Sends a file's bytes; the server reads Excel or CSV into rows. */
   async readSheet(file: File): Promise<SheetsReply> {
     let res: globalThis.Response;
@@ -65,18 +68,18 @@ export const newId = () => `${idPrefix}${(idCount++).toString(36)}`;
 export type Connection = 'connecting' | 'online' | 'offline';
 
 /**
- * The tournament, kept current: fetched at start, fetched again whenever the server says it changed
- * (another window, a restart), and replaced by each reply. `act` sends actions one after another.
+ * A reply kept current: fetched at start, fetched again whenever the server says it changed (another
+ * window, a restart). `wsQuery` is added to the socket's address (the staff key).
  */
-export function useTournament() {
-  const [reply, setReply] = useState<StateReply | null>(null);
+function useLive<R extends StateReply>(fetchState: () => Promise<R>, wsQuery: string, onFail?: (e: unknown) => void) {
+  const [reply, setReply] = useState<R | null>(null);
   const [conn, setConn] = useState<Connection>('connecting');
-  const latest = useRef<StateReply | null>(null);
-  const set = useCallback((r: StateReply) => { latest.current = r; setReply(r); }, []);
+  const latest = useRef<R | null>(null);
+  const set = useCallback((r: R) => { latest.current = r; setReply(r); }, []);
 
   const refresh = useCallback(async () => {
-    try { set(await api.state()); setConn('online'); } catch { setConn('offline'); }
-  }, [set]);
+    try { set(await fetchState()); setConn('online'); } catch (e) { setConn('offline'); onFail?.(e); }
+  }, [set, fetchState, onFail]);
 
   useEffect(() => {
     let ws: WebSocket | null = null;
@@ -84,7 +87,7 @@ export function useTournament() {
     let stopped = false;
     const open = () => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      ws = new WebSocket(`${proto}://${location.host}/ws`);
+      ws = new WebSocket(`${proto}://${location.host}/ws${wsQuery}`);
       ws.onopen = () => { setConn('online'); refresh(); };
       ws.onmessage = ev => {
         try {
@@ -101,7 +104,16 @@ export function useTournament() {
     refresh();
     open();
     return () => { stopped = true; window.clearTimeout(timer); ws?.close(); };
-  }, [refresh]);
+  }, [refresh, wsQuery]);
+
+  return { reply, conn, set, refresh, latest };
+}
+
+const hostState = () => api.state();
+
+/** The tournament for the organiser's pages. `act` sends actions one after another. */
+export function useTournament() {
+  const { reply, conn, set, refresh, latest } = useLive(hostState, '');
 
   /** Sends the actions in order. Stops at the first refusal and throws it; the state shown is always the server's. */
   const act = useCallback(async (...actions: Action[]) => {
@@ -117,4 +129,32 @@ export function useTournament() {
   }, [set]);
 
   return { reply, conn, act, set, refresh };
+}
+
+/**
+ * The tournament for a staff device, with the key from its QR code. `act` sends one change; a result or
+ * score names the one it replaces (`prev`, see StaffActRequest). `denied` once the key is not accepted.
+ */
+export function useStaffTournament(k: string) {
+  const [denied, setDenied] = useState(false);
+  const fetchState = useCallback(async () => {
+    const r = await call<StaffReply>(`/api/staff/state?k=${encodeURIComponent(k)}`);
+    setServerNow(r.now);
+    setDenied(false);
+    return r;
+  }, [k]);
+  const onFail = useCallback((e: unknown) => { if (e instanceof ApiError && e.status === 403) setDenied(true); }, []);
+  const { reply, conn, set } = useLive(fetchState, `?k=${encodeURIComponent(k)}`, onFail);
+  const act = useCallback(async (action: Action, prev?: number | null) => {
+    try {
+      const r = await call<StaffReply>('/api/staff/act', { k, action, prev });
+      setServerNow(r.now);
+      set(r);
+    } catch (e) {
+      if (e instanceof ApiError && e.reply.reply) set(e.reply.reply as StaffReply);
+      if (e instanceof ApiError && e.reply.error === 'forbidden') setDenied(true);
+      throw e;
+    }
+  }, [k, set]);
+  return { reply, conn, act, denied };
 }

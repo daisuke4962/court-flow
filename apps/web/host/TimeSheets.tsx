@@ -7,14 +7,8 @@ import {
 import type { T } from '../src/i18n.ts';
 import { clubText, type SheetContext } from './Sheets.tsx';
 
-/** "決勝", "準決勝", "2回戦", "3位決定戦", "総当たり 2巡目", "演武（12名）". */
-export function roundText(l: BoutLabel, t: T): string {
-  if (l.kind === 'third') return t('rThird');
-  if (l.kind === 'rr') return t('rRR', { n: l.round });
-  if (l.kind === 'score') return t('rScore', { n: l.n });
-  const back = l.rounds - l.round;
-  return back === 0 ? t('rFinal') : back === 1 ? t('rSemi') : back === 2 ? t('rQuarter') : t('rRound', { n: l.round });
-}
+export { roundText } from '../src/names.ts';
+import { roundText } from '../src/names.ts';
 
 /** One side of a bout: the entry, or whose winner or loser it will be. */
 function side(f: Feed | undefined, tt: DayTimetable, x: SheetContext, es: Map<string, Entry>) {

@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 
-// The organiser's page is /host/. Later stages add the staff, monitor and public pages beside it.
+// The organiser's page is /host/, staff devices' /staff/. Later stages add the monitor and public pages.
 // In dev, API and WebSocket calls are proxied to the Node server on 8790.
 export default defineConfig({
   plugins: [react()],
@@ -11,6 +11,7 @@ export default defineConfig({
       input: {
         root: resolve(__dirname, 'index.html'),
         host: resolve(__dirname, 'host/index.html'),
+        staff: resolve(__dirname, 'staff/index.html'),
       },
     },
   },

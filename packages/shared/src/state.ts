@@ -13,7 +13,7 @@ import { checkDays, checkSettings, DEFAULT_SETTINGS, defaultDay, type Day, type 
 import { checkAthlete, checkEntry, type Athlete, type Entry } from './entries.ts';
 import { checkCategory, type Category } from './categories.ts';
 import { checkDraw, type Draw } from './draw.ts';
-import { categoryBouts, checkResult, checkScore, hasResults, type BoutResult, type PoomsaeScore } from './results.ts';
+import { categoryBouts, checkArrival, checkResult, checkScore, hasResults, type BoutResult, type PoomsaeScore } from './results.ts';
 
 /** A day's plan: the categories each court takes, in order. The times are worked out from it. */
 export interface Plan {
@@ -92,6 +92,8 @@ export type Action =
   /** Records (or corrects) who won a bout and how. `bout` names it in its category (results.ts). */
   | { t: 'result'; categoryId: string; bout: string; result: BoutResult }
   | { t: 'resultRemoved'; categoryId: string; bout: string }
+  /** A competitor has come to the waiting area for a bout (here), or that is taken back. `at` as in BoutResult. */
+  | { t: 'arrived'; categoryId: string; bout: string; entryId: string; here: boolean; at: number }
   /** A poomsae score in a category ranked by score; null takes it away. `at` as in BoutResult. */
   | { t: 'score'; categoryId: string; entryId: string; score: number | null; at: number };
 
@@ -115,10 +117,12 @@ export interface State {
   results: Record<string, Record<string, BoutResult>>;
   /** Category id -> entry id -> poomsae score (categories ranked by score). */
   scores: Record<string, Record<string, PoomsaeScore>>;
+  /** Category id -> bout name -> entry id -> when they came to the waiting area for it. */
+  arrivals: Record<string, Record<string, Record<string, number>>>;
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {} };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {} };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -129,9 +133,10 @@ const invalid = (detail: string[]): Refusal => ({ code: 'invalid', detail });
 export function check(s: State, a: Action): Refusal | null {
   switch (a?.t) {
     case 'settings': {
-      const problems = checkSettings(a.settings);
+      // Settings written before a field existed take its default.
+      const problems = checkSettings({ ...DEFAULT_SETTINGS, ...a.settings });
       // Switching to one event leaves no room for a fixed poomsae/kyorugi split.
-      if (!problems.length) problems.push(...checkDays(s.days, a.settings.events).filter(p => p.field.endsWith('poomsaeCourts')));
+      if (!problems.length) problems.push(...checkDays(s.days, a.settings?.events).filter(p => p.field.endsWith('poomsaeCourts')));
       return problems.length ? { code: 'invalid', problems } : null;
     }
     case 'days': {
@@ -270,6 +275,10 @@ export function check(s: State, a: Action): Refusal | null {
       const why = checkScore(s, a.categoryId, a.entryId, a.score, a.at);
       return why === 'category' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
     }
+    case 'arrived': {
+      const why = checkArrival(s, a.categoryId, a.bout, a.entryId, a.here, a.at);
+      return why === 'category' || why === 'bout' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
+    }
     case 'plan': {
       const day = s.days.find(d => d.id === a.dayId);
       if (!day) return { code: 'notFound' };
@@ -390,9 +399,9 @@ function tidy(s: State): State {
   }
   if (plansChanged) out = { ...out, plans };
   // Results go with their category.
-  if (Object.keys(out.results).some(id => !cs.has(id)) || Object.keys(out.scores).some(id => !cs.has(id))) {
+  if ([out.results, out.scores, out.arrivals].some(r => Object.keys(r).some(id => !cs.has(id)))) {
     const keep = <V>(r: Record<string, V>) => Object.fromEntries(Object.entries(r).filter(([id]) => cs.has(id)));
-    out = { ...out, results: keep(out.results), scores: keep(out.scores) };
+    out = { ...out, results: keep(out.results), scores: keep(out.scores), arrivals: keep(out.arrivals) };
   }
   // A publication is a snapshot and keeps categories that have since gone; only a removed day takes it.
   if (Object.keys(out.published).some(id => !dayIds.has(id))) {
@@ -407,7 +416,7 @@ export function apply(s: State, a: Action): State {
 
 function applyRaw(s: State, a: Action): State {
   switch (a.t) {
-    case 'settings': return { ...s, settings: a.settings };
+    case 'settings': return { ...s, settings: { ...DEFAULT_SETTINGS, ...a.settings } };
     case 'days': return { ...s, days: a.days };
     case 'import': return { ...s, athletes: [...s.athletes, ...a.athletes], entries: [...s.entries, ...a.entries] };
     case 'athlete': return { ...s, athletes: upsert(s.athletes, a.athlete) };
@@ -444,6 +453,15 @@ function applyRaw(s: State, a: Action): State {
       const results = { ...s.results, [a.categoryId]: r };
       if (!Object.keys(r).length) delete results[a.categoryId];
       return { ...s, results };
+    }
+    case 'arrived': {
+      const cat = { ...s.arrivals[a.categoryId] };
+      const b = { ...cat[a.bout] };
+      if (a.here) b[a.entryId] = a.at; else delete b[a.entryId];
+      if (Object.keys(b).length) cat[a.bout] = b; else delete cat[a.bout];
+      const arrivals = { ...s.arrivals, [a.categoryId]: cat };
+      if (!Object.keys(cat).length) delete arrivals[a.categoryId];
+      return { ...s, arrivals };
     }
     case 'score': {
       const r = { ...s.scores[a.categoryId] };

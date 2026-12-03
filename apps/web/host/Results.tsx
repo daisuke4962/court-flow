@@ -1,9 +1,10 @@
 // Bouts and results at HQ: each court's bouts in order with both sides as far as the results tell, a
 // winner and how for each, poomsae scores, and the places as they are decided. On the day, how far each
-// court has got and when it should finish, from the time now and the pace so far.
+// court has got and when it should finish, from the time now and the pace so far, and who has come to
+// the waiting area for the next bouts.
 import { useMemo, useState } from 'react';
 import {
-  boutKey, boutNo, categoryBouts, clock, dayTimetable, entryName, forecast, METHODS, PACE_MIN_SAMPLES, placings, toOrders,
+  boutKey, boutNo, categoryBouts, clock, courtQueues, dayTimetable, entryName, forecast, METHODS, PACE_MIN_SAMPLES, placings, toOrders, waitAlerts,
   type Action, type Bout, type CatBout, type DayTimetable, type Entry, type Forecast, type Method, type Publication, type Range, type StateReply,
 } from '@court-flow/shared';
 import type { Key, T } from '../src/i18n.ts';
@@ -11,10 +12,9 @@ import { ApiError, failText } from '../src/api.ts';
 import { dayUnderWay, nowSec, rehearsal, useClock } from '../src/clock.ts';
 import { clubText } from './Sheets.tsx';
 import { roundText } from './TimeSheets.tsx';
+import { METHOD_KEY } from '../src/names.ts';
+import { WaitAlerts, WaitBoard, type WaitCtx } from '../src/Waiting.tsx';
 
-const METHOD_KEY: Record<Method, Key> = {
-  pts: 'methPts', gdp: 'methGdp', sup: 'methSup', rsc: 'methRsc', pun: 'methPun', wdr: 'methWdr', dsq: 'methDsq', wo: 'methWo',
-};
 /** How many times the day is run for the time ranges. */
 const RUNS = 100;
 /** Same numbers each time, so the ranges do not jump about between updates. */
@@ -38,6 +38,9 @@ export function ResultsPage({ t, reply, act }: { t: T; reply: StateReply; act: (
   const now = useClock();
   const live = dayUnderWay(s, day);
   const tt = useMemo(() => dayTimetable(s, day.id, live ? now : undefined), [s, day.id, live, now]);
+  const set = s.settings;
+  const queues = useMemo(() => (tt && live ? courtQueues(s, tt, Math.max(set.waitAhead, set.alertAhead) + 1) : null), [s, tt, live, set.waitAhead, set.alertAhead]);
+  const [showWait, setShowWait] = useState(true);
   const fc = useMemo(() => (tt && live ? forecast(tt.M, toOrders(tt.M, s.plans[day.id].courts), RUNS, seeded()) : null), [tt, live, s.plans, day.id]);
   const dayCats = useMemo(() => s.categories.filter(c => (c.dayId || s.days[0].id) === day.id), [s.categories, s.days, day.id]);
   // Every category's bouts with their sides, by "category|bout".
@@ -111,7 +114,21 @@ export function ResultsPage({ t, reply, act }: { t: T; reply: StateReply; act: (
         <span className="muted">{t('resProgress', { done, total })}</span>
       </div>
       {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
+      {tt && queues && <WaitAlerts ctx={{ t, s, tt, es, athletes, now }} alerts={waitAlerts(queues, set.alertAhead, now)} />}
       {tt && live && fc && <Progress t={t} tt={tt} fc={fc} now={now} pub={s.published[day.id]} catName={id => s.categories.find(c => c.id === id)?.name ?? '?'} />}
+      {tt && queues && (
+        <section className="subcard">
+          <div className="row">
+            <b>{t('waitTitle')}</b>
+            <span className="muted small">{t('waitUpTo', { n: set.waitAhead })}</span>
+            <span className="spacer" />
+            <button className="btn sm" onClick={() => setShowWait(!showWait)}>{showWait ? t('close') : t('waitShow')}</button>
+          </div>
+          {showWait && <WaitBoard ctx={{ t, s, tt, es, athletes, now } satisfies WaitCtx} queues={queues} upTo={set.waitAhead}
+            onToggle={(it, id, here) => send({ t: 'arrived', categoryId: it.catId, bout: it.key, entryId: id, here, at: nowSec() }, true)} />}
+          {showWait && <p className="help">{t('waitTapHelp')}</p>}
+        </section>
+      )}
       <p className="help">{t(tt ? 'resHelp' : 'resHelpNoPlan')}</p>
       {!total && <p className="muted">{t('resNone')}</p>}
 

@@ -9,8 +9,9 @@ import { DrawPage } from './Draw.tsx';
 import { PrintPage } from './Print.tsx';
 import { SchedulePage } from './Schedule.tsx';
 import { ResultsPage } from './Results.tsx';
+import { DevicesPage } from './Devices.tsx';
 
-type Page = 'settings' | 'entries' | 'categories' | 'draw' | 'schedule' | 'results' | 'print';
+type Page = 'settings' | 'entries' | 'categories' | 'draw' | 'schedule' | 'results' | 'devices' | 'print';
 const PAGES: { id: Page; label: Key; ready: boolean }[] = [
   { id: 'settings', label: 'navSettings', ready: true },
   { id: 'entries', label: 'navEntries', ready: true },
@@ -18,6 +19,7 @@ const PAGES: { id: Page; label: Key; ready: boolean }[] = [
   { id: 'draw', label: 'navDraw', ready: true },
   { id: 'schedule', label: 'navSchedule', ready: true },
   { id: 'results', label: 'navResults', ready: true },
+  { id: 'devices', label: 'navDevices', ready: true },
   { id: 'print', label: 'navPrint', ready: true },
 ];
 
@@ -73,6 +75,7 @@ export function App() {
             : page === 'draw' ? <DrawPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'schedule' ? <SchedulePage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'results' ? <ResultsPage key={r.file} t={t} reply={r} act={tour.act} />
+            : page === 'devices' ? <DevicesPage key={r.file} t={t} reply={r} />
             : page === 'print' ? <PrintPage key={r.file} t={t} reply={r} act={tour.act} />
             : <p className="muted">{t('later')}</p>}
         </main>

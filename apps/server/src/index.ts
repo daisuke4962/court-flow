@@ -7,15 +7,18 @@ import express, { type Request, type Response } from 'express';
 import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import QRCode from 'qrcode';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  apply, check, FIELDS, initialState, replay,
-  type Action, type ActRequest, type CategoriesReply, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
+  apply, check, FIELDS, initialState, replay, STAFF_ACTIONS,
+  type Action, type ActRequest, type DevicesReply, type StaffActRequest, type StaffReply, type CategoriesReply, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
   type SheetsReply, type State, type StateReply,
 } from '@court-flow/shared';
 import { Store, lastName, readOther } from './store.ts';
 import { readSheets, SheetReadError } from './sheet.ts';
+import { detectPrimaryIPv4, isLoopback, lanCandidates } from './net.ts';
 
 const PORT = Number(process.env.CF_PORT || process.env.PORT || 8790);
 // Bundled into the desktop app there is no import.meta; everything it needs comes from the environment.
@@ -55,6 +58,8 @@ const reply = (): StateReply => ({ app: APP_VERSION, file: store.name, rev, skip
 // ---------- pages that are open ----------
 
 const sockets = new Set<WebSocket>();
+/** Sockets of staff devices, closed when the key is changed. */
+const staffSockets = new Set<WebSocket>();
 function broadcast() {
   const msg = JSON.stringify({ t: 'changed', rev, file: store.name } satisfies Push);
   for (const ws of sockets) if (ws.readyState === WebSocket.OPEN) ws.send(msg);
@@ -62,15 +67,29 @@ function broadcast() {
 
 // ---------- http ----------
 
-const isLoopback = (a: string | undefined) => !!a && (a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1');
-
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '10mb' }));
 
-// The organiser's pages answer only on this PC. (Staff devices and the public pages come in a later stage.)
+// ---------- staff devices ----------
+
+// Staff devices reach the server over the venue's network with a key, given to them in the QR code. It is
+// kept beside the records so printed codes keep working after a restart; making a new one shuts out
+// every device that had the old one.
+const KEY_FILE = join(DATA_DIR, 'staff-key.txt');
+const newKey = () => randomBytes(12).toString('base64url');
+let staffKey = (() => {
+  try { const k = readFileSync(KEY_FILE, 'utf8').trim(); if (/^[\w-]{16,}$/.test(k)) return k; } catch { /* none yet */ }
+  const k = newKey();
+  try { writeFileSync(KEY_FILE, k); } catch (e) { console.error('staff key: could not save', e); }
+  return k;
+})();
+const keyOk = (k: unknown) => typeof k === 'string' && k.length === staffKey.length && k === staffKey;
+
+// The organiser's pages answer only on this PC. From the network: the staff page, its files and its API.
+const STAFF_PATHS = /^\/(staff(\/|$)|assets\/|api\/staff\/|favicon)/;
 app.use((req, res, next) => {
-  if (isLoopback(req.socket.remoteAddress)) return next();
+  if (isLoopback(req.socket.remoteAddress) || STAFF_PATHS.test(req.path)) return next();
   res.status(404).end();
 });
 
@@ -80,22 +99,80 @@ const fail = (res: Response, status: number, error: ErrorCode, extra: Omit<Error
 app.get('/api/health', (_req, res) => { res.json({ ok: true, app: APP_VERSION }); });
 app.get('/api/state', (_req, res) => { res.json(reply()); });
 
+/** Checks, writes and applies one action; false (with the refusal sent) if it did not go in. */
+function commit(res: Response, action: Action): boolean {
+  const refusal = check(state, action);
+  if (refusal) { fail(res, 400, refusal.code, { refusal }); return false; }
+  try {
+    store.append(rev + 1, action);
+  } catch (e) {
+    console.error('record: write failed', e);
+    fail(res, 500, 'disk');
+    return false;
+  }
+  state = apply(state, action);
+  rev++;
+  return true;
+}
+
 app.post('/api/act', (req: Request, res: Response) => {
   const body = req.body as Partial<ActRequest>;
   if (!body || typeof body.base !== 'number' || !body.action || typeof body.action !== 'object') return fail(res, 400, 'badRequest');
   if (body.base !== rev) return fail(res, 409, 'stale', { reply: reply() });
-  const refusal = check(state, body.action);
-  if (refusal) return fail(res, 400, refusal.code, { refusal });
-  try {
-    store.append(rev + 1, body.action);
-  } catch (e) {
-    console.error('record: write failed', e);
-    return fail(res, 500, 'disk');
-  }
-  state = apply(state, body.action);
-  rev++;
+  if (!commit(res, body.action)) return;
   res.json(reply());
   broadcast();
+});
+
+const secondsNow = () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); };
+const staffReply = (): StaffReply => ({ ...reply(), now: secondsNow() });
+
+app.get('/api/staff/state', (req, res) => {
+  if (!keyOk(req.query.k)) return fail(res, 403, 'forbidden');
+  res.json(staffReply());
+});
+
+/** When the result or score an action replaces was recorded (null: none). */
+function prevAt(a: Action): number | null {
+  if (a.t === 'result' || a.t === 'resultRemoved') return state.results[a.categoryId]?.[a.bout]?.at ?? null;
+  if (a.t === 'score') return state.scores[a.categoryId]?.[a.entryId]?.at ?? null;
+  return null;
+}
+
+app.post('/api/staff/act', (req, res) => {
+  const body = req.body as Partial<StaffActRequest>;
+  if (!keyOk(body?.k)) return fail(res, 403, 'forbidden');
+  const a = body.action;
+  if (!a || typeof a !== 'object' || !(STAFF_ACTIONS as readonly string[]).includes(a.t)) return fail(res, 400, 'badRequest');
+  if (a.t !== 'arrived' && state.settings.resultEntry === 'hq') return fail(res, 403, 'hqOnly', { reply: staffReply() });
+  if (a.t !== 'arrived' && body.prev !== undefined && body.prev !== prevAt(a)) return fail(res, 409, 'stale', { reply: staffReply() });
+  if (!commit(res, a)) return;
+  res.json(staffReply());
+  broadcast();
+});
+
+async function devices(): Promise<DevicesReply> {
+  return { key: staffKey, port: PORT, addresses: lanCandidates(await detectPrimaryIPv4()) };
+}
+app.get('/api/devices', async (_req, res) => { res.json(await devices()); });
+app.post('/api/devices/newKey', async (_req, res) => {
+  const k = newKey();
+  try { writeFileSync(KEY_FILE, k); } catch (e) {
+    console.error('staff key: could not save', e);
+    return fail(res, 500, 'disk');
+  }
+  staffKey = k;
+  for (const ws of staffSockets) ws.close();
+  res.json(await devices());
+});
+app.get('/api/devices/qr', async (req, res) => {
+  const text = String(req.query.text ?? '');
+  if (!text || text.length > 500) return fail(res, 400, 'badRequest');
+  try {
+    res.type('image/svg+xml').send(await QRCode.toString(text, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' }));
+  } catch {
+    fail(res, 400, 'badRequest');
+  }
 });
 
 app.get('/api/files', (_req, res) => {
@@ -209,10 +286,15 @@ if (existsSync(WEB_DIST)) {
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', (ws, req) => {
-  if (!isLoopback(req.socket.remoteAddress)) { ws.close(); return; }
+  const local = isLoopback(req.socket.remoteAddress);
+  const k = new URL(req.url ?? '/', 'http://x').searchParams.get('k');
+  if (!local && !keyOk(k)) { ws.close(); return; }
+  const staff = k !== null;
   sockets.add(ws);
-  ws.on('close', () => sockets.delete(ws));
-  ws.on('error', () => sockets.delete(ws));
+  if (staff) staffSockets.add(ws);
+  const drop = () => { sockets.delete(ws); staffSockets.delete(ws); };
+  ws.on('close', drop);
+  ws.on('error', drop);
 });
 
 server.listen(PORT, '0.0.0.0', () => {

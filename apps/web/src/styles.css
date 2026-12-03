@@ -249,6 +249,62 @@ button.bslot:hover{background:#f6f9ff}
 .placegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
 .placecard{display:flex;flex-direction:column;gap:2px}
 .place{display:inline-block;min-width:2.6em;font-weight:700}
+/* waiting status (HQ and staff devices) */
+.waitalerts{display:flex;flex-direction:column;gap:4px}
+.waitboard{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.waitcourt{display:flex;flex-direction:column;gap:8px}
+.waitcourt h3{margin:0;font-size:15px}
+.witem{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.witem.missing{border-color:#f0b4bc}
+.witemhead{gap:6px}
+.who{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:#fff;min-height:40px}
+button.who:active{filter:brightness(.95)}
+.who.missing{border-color:var(--bad);background:#fff3f4}
+.who.here{border-color:#b7e0c6;background:#f3fbf6}
+.who.elsewhere{border-color:#ecc77a;background:#fffaf0}
+.who.tbd{background:var(--soft)}
+.who.big{min-height:58px;font-size:18px;padding:10px 12px}
+.wchip{flex:none;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.wchip.here{background:#dff3e6;color:var(--ok)}
+.wchip.missing{background:var(--bad);color:#fff}
+.wchip.elsewhere{background:#fde9bf;color:#7a5000}
+.wchip.tbd{background:var(--soft);color:var(--muted)}
+.corner.blue{color:#1f5fd1;font-weight:800}
+.corner.red{color:#c8283a;font-weight:800}
+
+/* staff devices page at HQ */
+.devices{display:flex;flex-direction:column;gap:12px}
+.qrgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.qrcard{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;break-inside:avoid}
+.qrcard img{width:180px;height:180px}
+.qrtitle{font-size:20px}
+.qrurl{word-break:break-all}
+
+/* the staff page on tablets and phones */
+.staff{min-height:100vh;display:flex;flex-direction:column;font-size:16px}
+.staff .topbar{flex-wrap:wrap;gap:8px;padding:8px 12px}
+.staff .clocknow{font-variant-numeric:tabular-nums;font-weight:700}
+.staffmain{padding:12px;display:flex;flex-direction:column;gap:12px;max-width:1100px;width:100%;margin:0 auto}
+.rolepick p{margin:0 0 10px}
+.rolegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.btn.big{height:56px;font-size:18px;padding:0 20px}
+.courtview{display:flex;flex-direction:column;gap:12px}
+.nowcard{background:var(--card);border:2px solid var(--accent);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.nowcard .bno{font-size:22px}
+.nowsides{display:flex;flex-direction:column;gap:8px}
+.resultpad{display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--line);padding-top:10px}
+.winpair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bigwin{min-height:86px;border-radius:12px;border:3px solid transparent;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px}
+.bigwin.blue{background:#1f5fd1}
+.bigwin.red{background:#c8283a}
+.bigwin .wlabel{font-size:24px;font-weight:800}
+.winpair:has(.on) .bigwin:not(.on){opacity:.35}
+.bigwin.on{border-color:#111;box-shadow:0 0 0 3px #fff inset}
+.methods{display:flex;flex-wrap:wrap;gap:8px}
+.methods .chipbtn{font-size:15px;padding:9px 14px;border-radius:20px}
+.field.bigfield{height:56px;font-size:20px}
+.recentrow{border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
+
 @media print{
   html,body{background:#fff}
   .topbar,.side,.banner,.noprint{display:none !important}

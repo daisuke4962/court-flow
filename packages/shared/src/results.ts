@@ -157,6 +157,22 @@ export function checkResult(s: State, catId: string, key: string, r: BoutResult 
   return null;
 }
 
+/** Why an arrival cannot be recorded, or null: the entry must be a known side of the bout (or perform in the group). */
+export function checkArrival(s: State, catId: string, key: string, entryId: string, here: boolean, at: number): string | null {
+  if (typeof here !== 'boolean') return 'format';
+  if (!Number.isFinite(at) || at < 0 || at >= 7 * 86400) return 'at';
+  const cb = categoryBouts(s, catId);
+  if (!s.categories.some(c => c.id === catId)) return 'category';
+  const b = cb?.bouts.find(x => x.key === key);
+  if (!b) return 'bout';
+  const inIt = b.label.kind === 'score'
+    ? s.assigned[entryId] === catId && !!s.draws[catId]?.slots.includes(entryId)
+    : b.sides.includes(entryId);
+  if (!inIt) return 'entry';
+  if (!here && !s.arrivals[catId]?.[key]?.[entryId]) return 'notFound';
+  return null;
+}
+
 /** Why a poomsae score cannot be recorded, or null. Scores up to 100 with at most 3 decimals. */
 export function checkScore(s: State, catId: string, entryId: string, score: number | null, at: number): string | null {
   const c = s.categories.find(x => x.id === catId);

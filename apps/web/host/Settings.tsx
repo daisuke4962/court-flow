@@ -273,6 +273,26 @@ export function SettingsPage({ t, reply, act, onDirty }: {
           </Field>
         </div>
       </Section>
+
+      <Section title={t('secCalls')} help={t('callsHelp')}>
+        <div className="grid">
+          <Field label={t('callAhead')} error={err('callAhead')} help={t('callAheadHelp')}>
+            <select className="field" value={s.callAhead} onChange={e => setS({ callAhead: Number(e.target.value) })}>
+              {range(1, 20).map(n => <option key={n} value={n}>{t('boutsN', { n })}</option>)}
+            </select>
+          </Field>
+          <Field label={t('waitAheadL')} error={err('waitAhead')} help={t('waitAheadHelp')}>
+            <select className="field" value={s.waitAhead} onChange={e => setS({ waitAhead: Number(e.target.value) })}>
+              {range(1, 10).map(n => <option key={n} value={n}>{t('boutsN', { n })}</option>)}
+            </select>
+          </Field>
+          <Field label={t('alertAheadL')} error={err('alertAhead')} help={t('alertAheadHelp')}>
+            <select className="field" value={s.alertAhead} onChange={e => setS({ alertAhead: Number(e.target.value) })}>
+              {range(0, 20).map(n => <option key={n} value={n}>{n ? t('boutsN', { n }) : t('alertOff')}</option>)}
+            </select>
+          </Field>
+        </div>
+      </Section>
     </div>
   );
 }
