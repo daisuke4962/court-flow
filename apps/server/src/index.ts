@@ -207,8 +207,12 @@ app.post('/api/tunnel', (req, res) => {
   res.json(tunnel.status satisfies TunnelReply);
 });
 // The tunnel is a separate program: it must never outlive this one.
-process.on('exit', () => tunnel.stop());
-for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { tunnel.stop(); process.exit(0); });
+// The tunnel is a separate program: it must never outlive this one. The desktop shell calls this on
+// quit, and the exit handler covers a server run from the terminal.
+const shutdown = () => tunnel.stop();
+(globalThis as { __cfShutdown?: () => void }).__cfShutdown = shutdown;
+process.on('exit', shutdown);
+for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { shutdown(); process.exit(0); });
 
 async function devices(): Promise<DevicesReply> {
   return { key: staffKey, port: PORT, addresses: lanCandidates(await detectPrimaryIPv4()) };
@@ -419,6 +423,16 @@ wss.on('connection', (ws, req) => {
   ws.on('close', drop);
   ws.on('error', drop);
 });
+
+// A second copy would otherwise end with a raw stack trace. The desktop shell shows it in a window.
+function onServerError(err: NodeJS.ErrnoException) {
+  if (err.code === 'EADDRINUSE') console.error(`Port ${PORT} is already in use. Another Court Flow is probably still running.`);
+  else console.error(err);
+  const fatal = (globalThis as { __cfFatal?: (e: Error) => void }).__cfFatal;
+  if (fatal) fatal(err); else process.exit(1);
+}
+server.on('error', onServerError);
+wss.on('error', onServerError);
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Court Flow ${APP_VERSION} on http://localhost:${PORT}/  data: ${DATA_DIR}`);

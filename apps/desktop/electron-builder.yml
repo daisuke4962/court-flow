@@ -1,0 +1,44 @@
+# How the installer is made. One-click, no administrator rights, installs for the person who runs
+# it, and puts a shortcut on the desktop.
+#
+# Updates come from the GitHub releases of the repository named at the bottom. Until that
+# repository exists, an installed copy's update check fails quietly into the log.
+appId: com.courtflow.host
+productName: Court Flow
+artifactName: CourtFlow-Setup-${version}.${ext}
+
+directories:
+  output: release
+
+# The shell and the server. The pages go next to the program instead of inside the archive,
+# because express serves them from disk.
+files:
+  - build/**/*
+extraResources:
+  - from: web
+    to: web
+  # The link from outside the venue (Cloudflare's cloudflared, Apache License 2.0). Put in place by
+  # fetch-cloudflared.mjs, which the dist script runs first.
+  - from: vendor/cloudflared.exe
+    to: cloudflared.exe
+  - from: vendor/cloudflared-LICENSE.txt
+    to: cloudflared-LICENSE.txt
+
+npmRebuild: false
+
+win:
+  # A blue square with a white octagon (a kyorugi court): easy to tell from the other apps.
+  icon: icons/icon.png
+  target:
+    - nsis
+
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+
+publish:
+  provider: github
+  owner: daisuke4962
+  repo: court-flow

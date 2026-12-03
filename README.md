@@ -1,0 +1,107 @@
+# Court Flow
+
+テコンドーのオープン大会を、本部のパソコン1台で運営するアプリです。エントリーの取り込みから、カテゴリ分け、抽選とトーナメント表、タイムスケジュール、当日の進行（各コートの結果入力、待機所、会場モニター、呼び出しの読み上げ）、入賞者・試合結果・賞状の印刷まで、ひと通りできます。
+
+- **インストールして開けばすぐ使えます。** アカウントもサーバーの契約もいりません。
+- **会場のWi-Fiだけで動きます。** インターネットは要りません（会場の外へ進み具合を見せるときだけ使います）。
+- 非公式・練習寄りの大会のためのものです。Windows 用です。
+
+[English below](#english)
+
+---
+
+## はじめに：インストール
+
+1. [最新版のページ](https://github.com/daisuke4962/court-flow/releases/latest)から `CourtFlow-Setup-<版>.exe` をダウンロードして開きます（ほかの2つのファイルはアプリ自身が使うものです）。
+2. 「WindowsによってPCが保護されました」と出たら、「詳細情報」→「実行」を押します。署名にお金がかかるため署名をしていないので、最初の一度だけ出ます。
+3. デスクトップの **Court Flow** から開きます。
+4. 初めて開いたとき、Windows が「ネットワークへのアクセスを許可しますか」と尋ねます。**「プライベート ネットワーク」にチェックを入れて許可**してください。これを許可しないと、コートや待機所の端末がつながりません。
+
+> 会場の Wi-Fi が「パブリック ネットワーク」になっていると、端末からつながらないことがあります。Windows の設定 →「ネットワークとインターネット」→ その Wi-Fi のプロパティで「プライベート ネットワーク」に切り替えてください。
+
+インターネットのないパソコンには、`.exe` を USB メモリで運んで入れられます。
+
+## 大会の準備（前日まで）
+
+左のメニューを上から順に進めます。
+
+1. **大会設定**：大会名、日程とコート数、試合時間、結果を入力する場所など。
+2. **エントリー**：申込みの表（Excel・CSV）を読み込むか、手で入れます。
+3. **カテゴリ**：年齢・性別・体重などでカテゴリを作り、選手を振り分けます。人数の少ないカテゴリの統合もここで。
+4. **抽選・トーナメント表**：シードを決めて抽選し、確定します。同じ所属の選手は離して組まれます。
+5. **タイムスケジュール**：カテゴリをコートに割り当て、予定時刻を出します（自動で組むこともできます）。公開すると試合番号が決まります。
+6. **端末と画面**：コート・待機所の端末用の QR コードと、係ごとの **手順カード** を印刷します。
+7. **印刷・書き出し**：トーナメント表、出場者一覧、コート別の時間などを印刷します。
+
+**前日に練習できます。** 右上の「大会の記録」→「練習用の大会」で、大会のコピーを作って開きます。係の人がいつもの端末で結果の入力や到着の記録を試せます。本番の記録は変わりません。終わったら「本番の記録に戻る」を押します。
+
+## 大会当日
+
+- 朝、Court Flow を開き、右上で今日の大会が開いていることを確かめます。
+- **USB メモリを差してバックアップ**を設定します（「大会の記録」→ バックアップ）。右上のバックアップの印が緑なら、変更のたびにコピーされています。
+- 各コートと待機所の係に手順カードを配り、端末で QR コードを読み取ってもらいます。端末は本部のパソコンと同じ Wi-Fi につなぎます。
+- **会場モニター**は「端末と画面」の「開く」で表示します。パソコンに2台目の画面（プロジェクターやテレビ）がつながっていれば、そちらに全画面で出ます。F11 で全画面の切り替え、Esc で戻ります。別のパソコンやテレビのブラウザで表示することもできます。
+- 待機所の画面と本部の「試合と結果」では、来ていない選手を **🔊 呼び出し** で読み上げられます（Windows の音声を使います）。
+- 遅れが大きくなったら「タイムスケジュール」で組み直しの案を見られます。
+- 終わったら「印刷・書き出し」で入賞者・試合結果・**賞状**を印刷し、CSV に保存します。
+
+### 印刷について
+
+アプリの中で「印刷する」を押すと、**PDF ができて PDF の画面（Edge など）で開きます**。そこで中身を確かめてから印刷するか、そのまま保存できます。作った PDF はメニューの「印刷したPDF」にも残ります。
+
+**賞状**は「印刷・書き出し」→「賞状」で、印刷済みの賞状用紙に名前・順位などだけを印刷できます（白い紙に全部を印刷することもできます）。まず「目盛りつきの試し印刷」を普通の紙に印刷し、賞状用紙と重ねて各欄の位置を合わせます。印刷のときは**倍率を「実際のサイズ（100%）」**、用紙を画面と同じ大きさにしてください。
+
+## 記録とバックアップ
+
+- 大会の記録は `%APPDATA%\Court Flow\data` にあります（メニューの「記録のフォルダ」）。変更のたびにすぐディスクに書かれるので、パソコンやアプリが止まっても、開き直せば止まる前の状態に戻ります。
+- アプリを更新しても記録は消えません。
+- パソコンが壊れたときは、別のパソコンに Court Flow を入れ、「大会の記録」→「バックアップから戻す」で USB メモリのコピーを取り込みます。
+
+## 更新
+
+インターネットにつながっていれば、起動したときに新しい版がないか確かめ、あれば尋ねます。**勝手にダウンロードはしません。** 大会の最中なら「あとで」を選んでください。次に開いたときにまた尋ねます。メニューの「更新を確認」からも確かめられます。
+
+## 困ったとき
+
+- **「ポート 8790 が使われています」**：Court Flow がもう一つ動いています。そちらを閉じてください。
+- **端末がつながらない**：端末が本部と同じ Wi-Fi か、ファイアウォールで「プライベート ネットワーク」を許可したか、Wi-Fi が「パブリック」になっていないかを確かめます。
+- **開かない・おかしい**：メニューの「ログ」を開いて、その内容を添えて知らせてください。
+
+---
+
+<a id="english"></a>
+
+## English
+
+Court Flow runs an open taekwondo tournament from one PC at the venue: entries, categories, draws and brackets, the timetable, the day itself (results from each court, the waiting area, venue monitors, calling competitors aloud) and the printouts (winners, results, certificates). No account, no server to rent; it works on the venue's Wi-Fi without the internet. Made for unofficial and practice-minded tournaments. Windows only.
+
+**Install.** Download `CourtFlow-Setup-<version>.exe` from the [latest release](https://github.com/daisuke4962/court-flow/releases/latest) and run it. The installer is not signed, so Windows SmartScreen warns the first time: choose "More info", then "Run anyway". On first start Windows asks whether the app may use the network: **allow it on private networks**, or the court devices cannot connect. If the venue Wi-Fi is marked as a public network, switch it to private in Windows settings.
+
+**Before the day,** work down the menu on the left: tournament settings, entries, categories, draws, timetable, devices and screens (QR codes and role cards for each court and the waiting area), print and export. Use "Tournament records" → "Practice tournament" to rehearse with the staff on a copy; the real record does not change.
+
+**On the day,** set up the USB backup ("Tournament records"), hand out the role cards, and open the venue monitors from "Devices and screens" (they go full screen on a second display; F11 toggles). Competitors who have not arrived can be called aloud with 🔊 Call.
+
+**Printing** in the app makes a PDF and opens it in the PDF viewer, where it can be checked, printed or kept (menu: Printed PDFs). For certificates on pre-printed paper, print the test page with the scale first, and always print at **actual size (100%)**.
+
+**Records** live in `%APPDATA%\Court Flow\data` (menu: Record folder). Every change is on disk before it is confirmed, so a restart carries on where it stopped, and updates never touch the records.
+
+**Updates** are offered when the app starts with the internet available; nothing downloads unless you agree.
+
+**Trouble:** "Port 8790 is already in use" means another copy is running. If devices cannot connect, check they are on the same Wi-Fi and that the firewall allows the app on private networks. Otherwise, open the log from the menu and send it along.
+
+## Running from source
+
+Needs [Node.js](https://nodejs.org/) 22.18 or later (the tests run TypeScript directly).
+
+```
+npm install
+npm run build
+npm start            # the server alone, on http://localhost:8790/
+npm run desktop      # the desktop app
+npm run dist         # the installer, in apps/desktop/release/upload
+npm test
+```
+
+## Licence
+
+MIT (see `LICENSE`). The installer includes Cloudflare's `cloudflared` (Apache License 2.0) for the optional link from outside the venue; its licence is installed next to it.

@@ -3,12 +3,16 @@ import { ageBaseDate, boutNo, dayTimetable, type Action, type Category, type Ent
 import type { Key, T } from '../src/i18n.ts';
 import { Seg } from './CategoryDialog.tsx';
 import { categoriesCsv, download, drawsCsv, entriesCsv, resultsCsv, winnersCsv } from './exports.ts';
+import { printPage } from '../src/print.ts';
 import { CertPrint } from './Certificates.tsx';
 import { boutNumbers, ResultsSheet, WinnersSheet } from './ResultSheets.tsx';
 import { BracketSheets, EntryListSheet, RoundRobinSheet, ScoreOrderSheet, type SheetContext } from './Sheets.tsx';
 import { BoutOrderSheets, ClubSheets, CourtTimesSheet } from './TimeSheets.tsx';
 
 type What = 'list' | 'draw' | 'times' | 'order' | 'clubs' | 'winners' | 'results' | 'certs';
+const PRINT_NAME: Record<What, Key> = {
+  draw: 'printDraws', list: 'printLists', times: 'printTimes', order: 'printOrder', clubs: 'printClubs', winners: 'printWinners', results: 'printResults', certs: 'printCerts',
+};
 const HASHES: What[] = ['list', 'times', 'order', 'clubs', 'winners', 'results', 'certs'];
 
 /** Chooses what to print, shows it as pages, and prints it (the print dialog can also save a PDF). */
@@ -81,7 +85,7 @@ export function PrintPage({ t, reply, act, onDirty }: { t: T; reply: StateReply;
           {(what === 'draw') && anyResults && <label className="check"><input type="checkbox" checked={fill} onChange={e => setFill(e.target.checked)} /> {t('fillResults')}</label>}
           {(what === 'list' || what === 'clubs') && <label className="check"><input type="checkbox" checked={pagePer} onChange={e => setPagePer(e.target.checked)} /> {t(what === 'clubs' ? 'onePerClub' : 'onePerPage')}</label>}
           <span className="spacer" />
-          <button className="btn primary" disabled={timetable ? !planned.length : !chosen.length} onClick={() => window.print()}>{t('doPrint')}</button>
+          <button className="btn primary" disabled={timetable ? !planned.length : !chosen.length} onClick={() => printPage(`${s.settings.name || t('untitled')}_${t(PRINT_NAME[what])}`)}>{t('doPrint')}</button>
         </div>
         {!certs && <p className="help">{t(timetable ? 'printTimesHelp' : resultSheet ? 'printResultsHelp' : 'printHelp')}</p>}
         {timetable && unplanned.length > 0 && <p className="warn-text small">{t('noPlanDays', { days: unplanned.map(x => t('day', { n: x.n })).join('、') })}</p>}

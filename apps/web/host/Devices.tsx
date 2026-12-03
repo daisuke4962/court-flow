@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import type { DevicesReply, StateReply, TunnelReply } from '@court-flow/shared';
 import type { T } from '../src/i18n.ts';
 import { api } from '../src/api.ts';
+import { printPage } from '../src/print.ts';
 import { Seg } from './CategoryDialog.tsx';
 import { RoleCards, type CardRole } from './RoleCards.tsx';
 
@@ -64,7 +65,7 @@ export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
         )}
         <div className="row">
           <Seg value={sheet} onChange={setSheet} options={[['qr', t('devSheetQr')], ['cards', t('devSheetCards')]]} />
-          <button className="btn primary" disabled={!host} onClick={() => window.print()}>{t('doPrint')}</button>
+          <button className="btn primary" disabled={!host} onClick={() => printPage(`${s.settings.name || t('untitled')}_${t(sheet === 'cards' ? 'devSheetCards' : 'devSheetQr')}`)}>{t('doPrint')}</button>
           <button className="btn" onClick={renew}>{t('devNewKey')}</button>
         </div>
         <p className="help">{t('devFirewall')}</p>
