@@ -107,6 +107,9 @@ export function ImportWizard({ t, state, act, onClose }: {
               {busy ? t('reading') : t('chooseFile')}
               <input type="file" accept=".xlsx,.csv,.tsv,.txt" disabled={busy} onChange={e => choose(e.target.files?.[0])} hidden />
             </label>
+            <div className="row end">
+              <button className="btn" onClick={() => onClose()}>{t('cancel')}</button>
+            </div>
           </>
         )}
 
