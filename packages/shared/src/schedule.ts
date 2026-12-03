@@ -17,6 +17,8 @@
 //  - once the day's timetable is published, no category starts before its published time (the Kodokan
 //    rule 原則早めません: competitors plan around it), and the search avoids making them later or moving
 //    them to another court.
+// On the day, bouts with a result are fixed at the time they ended, a category that has started stays on
+// its court, and (given the time now) what is left starts no earlier than now, at the pace seen so far.
 // Times are seconds from midnight.
 import { boutSeconds, minutesOf, type Day, type Settings } from './settings.ts';
 import type { Category } from './categories.ts';
@@ -92,6 +94,13 @@ export interface Model {
   pubCourt: number[];
   /** Each division's published final time, or -1. A final on the main court never starts before it. */
   pubFinal: number[];
+  /** On the day: when each task ended (from its result), or -1 while it has not. */
+  done: number[];
+  /** The time now, or -1: what is left starts no earlier. */
+  now: number;
+  /** How long bouts have been taking against the plan (1 = as planned), and from how many; the times of
+   *  what is left are scaled by it. Only with `now`. */
+  pace: Pace;
   // derived
   divTasks: number[][];
   succ: [number, number][][];
@@ -113,8 +122,22 @@ export function courtKinds(day: Day, s: Settings): CourtKind[] {
     all !== 'KP' || day.poomsaeCourts <= 0 ? all : i < day.poomsaeCourts ? 'P' : 'K');
 }
 
-/** The bouts of every category held on a day, and the rules of that day. */
-export function buildModel(s: State, dayId: string): Model {
+/** The name of a bout in its category, as results are kept: "r2m3" (round 2, bout 3), "third",
+ *  "rr:<entry>:<entry>" (round robin, sorted), "score" (poomsae by score). It stays the same whatever the
+ *  timetable does. */
+export function boutKey(t: Pick<Task, 'label' | 'entries'>): string {
+  const l = t.label;
+  if (l.kind === 'bout') return `r${l.round}m${l.match}`;
+  if (l.kind === 'third') return 'third';
+  if (l.kind === 'rr') return `rr:${[...t.entries].sort().join(':')}`;
+  return 'score';
+}
+
+/**
+ * The bouts of every category held on a day, and the rules of that day. With `live`, the times are for
+ * the day in progress: what is left starts no earlier than `today.now`, at the pace of the bouts so far.
+ */
+export function buildModel(s: State, dayId: string, today?: { now: number }): Model {
   const day = s.days.find(d => d.id === dayId) ?? s.days[0];
   const set = s.settings;
   const courts = courtKinds(day, set);
@@ -211,13 +234,76 @@ export function buildModel(s: State, dayId: string): Model {
   const pubCourt = divisions.map(d => live[d.catId]?.court ?? -1);
   const pubFinal = divisions.map(d => live[d.catId]?.final?.start ?? -1);
   const detach = tasks.map(t => finalsFrom !== null && t.final && courts[finalsCourt].includes(t.kind) && (t.kind === 'K' || order === 'parallel'));
-  return {
+
+  // The day so far: when each bout with a result ended (a poomsae group once every score is in).
+  const done = tasks.map(t => {
+    const catId = divisions[t.div].catId;
+    if (t.label.kind === 'score') {
+      const sc = s.scores[catId] ?? {};
+      const ids = members.get(catId) ?? [];
+      return ids.length && ids.every(id => sc[id]) ? Math.max(...ids.map(id => sc[id].at)) : -1;
+    }
+    return s.results[catId]?.[boutKey(t)]?.at ?? -1;
+  });
+  // A category that has started stays on the court it is on.
+  const plan = s.plans[day.id];
+  divisions.forEach((dv, d) => {
+    if (!divTasks[d].some(i => done[i] >= 0)) return;
+    const c = plan?.courts.findIndex(l => l.includes(dv.catId)) ?? -1;
+    if (c >= 0 && eligible[d].includes(c)) eligible[d] = [c];
+  });
+  const M: Model = {
     dayId: day.id, courts, tasks, divisions, idle,
     start: minutesOf(day.start) * 60, endTarget: day.endTarget ? minutesOf(day.endTarget) * 60 : null,
     rest, cross: set.crossMin * 60, sw: set.switchMin * 60, cap: set.cap,
     order, lunch, finalsFrom, finalsCourt, detach, pubStart, pubCourt, pubFinal,
+    done, now: today ? today.now : -1, pace: { K: 1, P: 1, nK: 0, nP: 0 },
     divTasks, succ, conflicts: conf.map(x => [...x]), eligible, index: new Map(divisions.map((d, i) => [d.catId, i])),
   };
+  if (today && plan && done.some(x => x >= 0)) {
+    M.pace = paceOf(M, toOrders(M, plan.courts));
+    for (const t of tasks) if (done[t.id] < 0) t.dur = Math.round(t.dur * M.pace[t.kind]);
+  }
+  return M;
+}
+
+/** The pace per event (1 = as planned) and how many gaps between results it comes from. */
+export interface Pace { K: number; P: number; nK: number; nP: number }
+
+/** Least samples before the pace seen is used instead of the planned times. */
+export const PACE_MIN_SAMPLES = 4;
+
+/**
+ * How long bouts have been taking against the plan, per event: on each court, the time between one
+ * result and the next against the time between them in the plan (run with no results); the median of
+ * those. Gaps far off (results entered together, or a break) are left out. 1 until there are enough;
+ * kept within 0.7 to 1.5.
+ */
+function paceOf(M: Model, orders: number[][]): Pace {
+  const { tasks, done } = M;
+  const base = decode({ ...M, done: done.map(() => -1), now: -1 }, orders);
+  const byCourt = new Map<number, Task[]>();
+  for (const t of tasks) {
+    const c = base.court[t.id];
+    if (done[t.id] >= 0 && c >= 0) byCourt.set(c, [...(byCourt.get(c) ?? []), t]);
+  }
+  const ratios: Record<'K' | 'P', number[]> = { K: [], P: [] };
+  for (const ts of byCourt.values()) {
+    ts.sort((a, b) => done[a.id] - done[b.id]);
+    for (let i = 1; i < ts.length; i++) {
+      const planned = base.end[ts[i].id] - base.end[ts[i - 1].id];
+      if (planned <= 0) continue;
+      const r = (done[ts[i].id] - done[ts[i - 1].id]) / planned;
+      if (r >= 0.3 && r <= 3) ratios[ts[i].kind].push(r);
+    }
+  }
+  const med = (xs: number[]) => {
+    if (xs.length < PACE_MIN_SAMPLES) return 1;
+    const v = [...xs].sort((a, b) => a - b);
+    const m = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+    return Math.min(1.5, Math.max(0.7, Math.round(m * 100) / 100));
+  };
+  return { K: med(ratios.K), P: med(ratios.P), nK: ratios.K.length, nP: ratios.P.length };
 }
 
 /** The least time a category takes alone on a court (from the benchmark). */
@@ -261,7 +347,7 @@ export function decode(M: Model, orders: number[][]): Schedule {
   const divStart = new Array<number>(D).fill(-1), divEnd = new Array<number>(D).fill(-1);
   const ready: number[][] = divisions.map(() => []);
   const finalsReady: number[] = [];
-  const enqueue = (t: number) => (detached(tasks[t]) ? finalsReady : ready[tasks[t].div]).push(t);
+  const enqueue = (t: number) => { if (start[t] < 0) (detached(tasks[t]) ? finalsReady : ready[tasks[t].div]).push(t); };
   for (const t of tasks) if (!t.deps.length && courtOf[t.div] >= 0) enqueue(t.id);
   const free = new Array<number>(C).fill(M.start);
   const ptr = new Array<number>(C).fill(0);
@@ -299,8 +385,37 @@ export function decode(M: Model, orders: number[][]): Schedule {
   }
 
   let makespan = M.start;
+  const place = (bt: number, c: number, bs: number, e: number) => {
+    const t = tasks[bt], d = t.div;
+    start[bt] = bs; end[bt] = e; court[bt] = c; free[c] = Math.max(free[c], e);
+    makespan = Math.max(makespan, e);
+    if (!opened[d]) { opened[d] = true; divStart[d] = bs; if (leftHere[d] > 0) openList[courtOf[d]].push(d); }
+    left[d]--; divEnd[d] = Math.max(divEnd[d], e);
+    const q = detached(t) ? finalsReady : ready[d];
+    const at = q.indexOf(bt);
+    if (at >= 0) q.splice(at, 1);
+    if (!detached(t)) {
+      leftHere[d]--;
+      if (leftHere[d] === 0) { const ol = openList[courtOf[d]]; const i = ol.indexOf(d); if (i >= 0) ol.splice(i, 1); }
+    }
+    for (const [u, lag] of succ[bt]) {
+      readyAt[u] = Math.max(readyAt[u], e + lag);
+      if (--depLeft[u] === 0) enqueue(u);
+    }
+    if (t.kind === 'P') { pLeft--; pLeftOn[courtOf[d]]--; pEnd = Math.max(pEnd, e); pEndOn[courtOf[d]] = Math.max(pEndOn[courtOf[d]], e); }
+    for (const en of t.entries) busy.set(en, [...(busy.get(en) ?? []), [bs, e]]);
+  };
+  // Bouts already fought: where they were, ending when they did (their start is a guess).
+  let n0 = 0;
+  for (const t of tasks) {
+    const e = M.done[t.id];
+    if (e < 0 || courtOf[t.div] < 0) continue;
+    place(t.id, detached(t) ? M.finalsCourt : courtOf[t.div], Math.max(0, e - t.dur), e);
+    n0++;
+  }
+  if (M.now >= 0) for (let c = 0; c < C; c++) free[c] = Math.max(free[c], M.now);
   const total = tasks.filter(t => courtOf[t.div] >= 0).length;
-  for (let n = 0; n < total; n++) {
+  for (let n = n0; n < total; n++) {
     let bt = -1, bs = INF, bc = -1, k1 = 0, k2 = 0, k3 = 0;
     const consider = (t: number, c: number, cont: number) => {
       const s = earliest(tasks[t], c, free[c]);
@@ -325,23 +440,7 @@ export function decode(M: Model, orders: number[][]): Schedule {
       }
     }
     if (bt < 0) break;                            // nothing can start: what is left stays unplaced
-    const t = tasks[bt], c = bc, d = t.div, e = lunchEnd(bs, t.dur);
-    start[bt] = bs; end[bt] = e; court[bt] = c; free[c] = e;
-    makespan = Math.max(makespan, e);
-    if (!opened[d]) { opened[d] = true; divStart[d] = bs; if (leftHere[d] > 0) openList[courtOf[d]].push(d); }
-    left[d]--; divEnd[d] = Math.max(divEnd[d], e);
-    if (detached(t)) finalsReady.splice(finalsReady.indexOf(bt), 1);
-    else {
-      leftHere[d]--;
-      if (leftHere[d] === 0) { const ol = openList[courtOf[d]]; const i = ol.indexOf(d); if (i >= 0) ol.splice(i, 1); }
-      ready[d].splice(ready[d].indexOf(bt), 1);
-    }
-    for (const [u, lag] of succ[bt]) {
-      readyAt[u] = Math.max(readyAt[u], e + lag);
-      if (--depLeft[u] === 0) enqueue(u);
-    }
-    if (t.kind === 'P') { pLeft--; pLeftOn[courtOf[d]]--; pEnd = Math.max(pEnd, e); pEndOn[courtOf[d]] = Math.max(pEndOn[courtOf[d]], e); }
-    for (const en of t.entries) busy.set(en, [...(busy.get(en) ?? []), [bs, e]]);
+    place(bt, bc, bs, lunchEnd(bs, tasks[bt].dur));
   }
   const courtEnd = new Array<number>(C).fill(M.start);
   tasks.forEach((t, i) => { if (court[i] >= 0) courtEnd[court[i]] = Math.max(courtEnd[court[i]], end[i]); });

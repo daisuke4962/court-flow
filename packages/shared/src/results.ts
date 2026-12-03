@@ -5,7 +5,8 @@
 //   bracket   "r2m3"  (round 2, the 3rd bout of that round, counted over the whole bracket)
 //   third     "third"
 //   round robin "rr:<entry>:<entry>" (the two entry ids, sorted)
-import { buildModel, dayOf, type BoutLabel, type Feed, type Model, type Task } from './schedule.ts';
+import { boutKey, buildModel, dayOf, type BoutLabel, type Feed, type Model, type Task } from './schedule.ts';
+export { boutKey };
 import type { State } from './state.ts';
 
 /**
@@ -29,15 +30,6 @@ export interface BoutResult {
 export interface PoomsaeScore { score: number; at: number }
 
 export const MAX_SCORE_TEXT = 20;
-
-/** The name of a bout in its category (see the top of this file). */
-export function boutKey(t: Pick<Task, 'label' | 'entries'>): string {
-  const l = t.label;
-  if (l.kind === 'bout') return `r${l.round}m${l.match}`;
-  if (l.kind === 'third') return 'third';
-  if (l.kind === 'rr') return `rr:${[...t.entries].sort().join(':')}`;
-  return 'score';
-}
 
 /** A bout of a category with its sides worked out from the results so far. */
 export interface CatBout {

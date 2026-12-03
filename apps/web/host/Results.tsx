@@ -1,20 +1,26 @@
 // Bouts and results at HQ: each court's bouts in order with both sides as far as the results tell, a
-// winner and how for each, poomsae scores, and the places as they are decided.
+// winner and how for each, poomsae scores, and the places as they are decided. On the day, how far each
+// court has got and when it should finish, from the time now and the pace so far.
 import { useMemo, useState } from 'react';
 import {
-  boutKey, boutNo, categoryBouts, clock, dayTimetable, entryName, METHODS, placings,
-  type Action, type Bout, type CatBout, type Entry, type Method, type StateReply,
+  boutKey, boutNo, categoryBouts, clock, dayTimetable, entryName, forecast, METHODS, PACE_MIN_SAMPLES, placings, toOrders,
+  type Action, type Bout, type CatBout, type DayTimetable, type Entry, type Forecast, type Method, type Publication, type Range, type StateReply,
 } from '@court-flow/shared';
 import type { Key, T } from '../src/i18n.ts';
 import { ApiError, failText } from '../src/api.ts';
+import { dayUnderWay, nowSec, rehearsal, useClock } from '../src/clock.ts';
 import { clubText } from './Sheets.tsx';
 import { roundText } from './TimeSheets.tsx';
 
 const METHOD_KEY: Record<Method, Key> = {
   pts: 'methPts', gdp: 'methGdp', sup: 'methSup', rsc: 'methRsc', pun: 'methPun', wdr: 'methWdr', dsq: 'methDsq', wo: 'methWo',
 };
-/** Seconds from midnight, now. */
-const nowSec = () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); };
+/** How many times the day is run for the time ranges. */
+const RUNS = 100;
+/** Same numbers each time, so the ranges do not jump about between updates. */
+const seeded = () => { let x = 12345; return () => (x = (x * 16807) % 2147483647) / 2147483647; };
+/** "11:10〜11:35", or nothing when the range is under two minutes. */
+const span = (r: Range | undefined) => (r && r.lo >= 0 && r.hi - r.lo >= 120 ? `${clock(r.lo)}〜${clock(r.hi)}` : '');
 
 type Row = { bout?: Bout; cb: CatBout; catId: string };
 
@@ -29,7 +35,10 @@ export function ResultsPage({ t, reply, act }: { t: T; reply: StateReply; act: (
 
   const es = useMemo(() => new Map(s.entries.map(e => [e.id, e])), [s.entries]);
   const athletes = useMemo(() => new Map(s.athletes.map(a => [a.id, a])), [s.athletes]);
-  const tt = useMemo(() => dayTimetable(s, day.id), [s, day.id]);
+  const now = useClock();
+  const live = dayUnderWay(s, day);
+  const tt = useMemo(() => dayTimetable(s, day.id, live ? now : undefined), [s, day.id, live, now]);
+  const fc = useMemo(() => (tt && live ? forecast(tt.M, toOrders(tt.M, s.plans[day.id].courts), RUNS, seeded()) : null), [tt, live, s.plans, day.id]);
   const dayCats = useMemo(() => s.categories.filter(c => (c.dayId || s.days[0].id) === day.id), [s.categories, s.days, day.id]);
   // Every category's bouts with their sides, by "category|bout".
   const cbs = useMemo(() => {
@@ -102,6 +111,7 @@ export function ResultsPage({ t, reply, act }: { t: T; reply: StateReply; act: (
         <span className="muted">{t('resProgress', { done, total })}</span>
       </div>
       {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
+      {tt && live && fc && <Progress t={t} tt={tt} fc={fc} now={now} pub={s.published[day.id]} catName={id => s.categories.find(c => c.id === id)?.name ?? '?'} />}
       <p className="help">{t(tt ? 'resHelp' : 'resHelpNoPlan')}</p>
       {!total && <p className="muted">{t('resNone')}</p>}
 
@@ -119,7 +129,9 @@ export function ResultsPage({ t, reply, act }: { t: T; reply: StateReply; act: (
                 <div key={id} className={`resrow ${doneOf(r) ? 'done' : known || r.cb.label.kind === 'score' ? 'ready' : 'wait'}`}>
                   <div className="row">
                     {r.bout && <b className="bno">{boutNo(r.bout)}</b>}
-                    {r.bout && <span className="muted small">{clock(r.bout.start)}</span>}
+                    {r.bout && (tt!.M.done[r.bout.task] >= 0
+                      ? <span className="muted small">{t('resEnded', { t: clock(tt!.M.done[r.bout.task]) })}</span>
+                      : <span className="small">{clock(r.bout.start)}{fc && span(fc.start[r.bout.task]) && <span className="muted"> ({span(fc.start[r.bout.task])})</span>}</span>)}
                     <span className="grow">{catName(r.catId)} · {roundText(r.cb.label, t)}</span>
                     {res && (kyorugi(r.catId) ? <span className="tag">{t(METHOD_KEY[res.method])}{res.score && ` ${res.score}`}</span> : res.score && <span className="tag">{res.score}</span>)}
                   </div>
@@ -255,6 +267,53 @@ function Placings({ t, reply, cats, es, athletes }: { t: T; reply: StateReply; c
           </div>
         ))}
       </div>
+    </section>
+  );
+}
+
+/** How far each court has got: bouts left, what is next, when it should finish, and how late against the publication. */
+function Progress({ t, tt, fc, now, pub, catName }: { t: T; tt: DayTimetable; fc: Forecast; now: number; pub?: Publication; catName: (id: string) => string }) {
+  const { M, sch } = tt;
+  const live = pub && !pub.off ? pub : null;
+  const lateOn = (c: number) => {
+    if (!live) return 0;
+    let m = 0;
+    M.divisions.forEach((dv, d) => {
+      const p = live.times[dv.catId];
+      if (sch.courtOf[d] !== c || !p || M.divTasks[d].every(i => M.done[i] >= 0)) return;
+      const started = M.divTasks[d].some(i => M.done[i] >= 0);
+      m = Math.max(m, started ? sch.divEnd[d] - p.end : sch.divStart[d] - p.start);
+    });
+    return m;
+  };
+  const pace = M.pace;
+  const seen = [pace.nK >= PACE_MIN_SAMPLES && t('prgPaceK', { x: pace.K.toFixed(2) }), pace.nP >= PACE_MIN_SAMPLES && t('prgPaceP', { x: pace.P.toFixed(2) })].filter(Boolean);
+  const paceText = seen.length ? t('prgPace', { txt: seen.join('・'), n: pace.nK + pace.nP }) : t('prgPaceNone');
+  return (
+    <section className="subcard progress">
+      <div className="row">
+        <b>{t('prgTitle')}</b>
+        <span>{t('prgNow', { t: clock(now) })}{rehearsal && <span className="warn-text"> {t('prgRehearsal')}</span>}</span>
+        <span className="spacer" />
+        <span><b>{t('prgEnd', { t: clock(sch.end_) })}</b>{span(fc.end) && <span className="muted"> ({span(fc.end)})</span>}</span>
+        {M.endTarget !== null && <span className={sch.end_ > M.endTarget ? 'warn-text' : 'muted'}>{t('prgTarget', { t: clock(M.endTarget) })}</span>}
+      </div>
+      <div className="prgcourts">
+        {M.courts.map((_, c) => {
+          const left = M.tasks.filter(x => sch.court[x.id] === c && M.done[x.id] < 0).map(x => x.id).sort((a, b) => sch.start[a] - sch.start[b]);
+          const next = left.length ? tt.byTask[left[0]] : undefined;
+          const late = lateOn(c);
+          return (
+            <div key={c} className={`prgcourt ${late >= 600 ? 'late' : ''}`}>
+              <div className="row"><b>{t('schCourt', { n: c + 1 })}</b><span className="spacer" />{left.length ? t('prgLeft', { n: left.length }) : sch.court.includes(c) ? t('prgAllDone') : t('prgNoBouts')}</div>
+              {next && <div className="small">{t('prgNext', { no: boutNo(next), t: clock(next.start) })} {catName(next.catId)}</div>}
+              {left.length > 0 && <div className="small">{t('prgCourtEnd', { t: clock(sch.courtEnd[c]) })}{span(fc.courtEnd[c]) && <span className="muted"> ({span(fc.courtEnd[c])})</span>}</div>}
+              {late >= 300 && <div className="small warn-text">{t('prgLate', { m: Math.round(late / 60) })}</div>}
+            </div>
+          );
+        })}
+      </div>
+      <p className="help">{paceText} {t('prgHelp')}</p>
     </section>
   );
 }

@@ -217,6 +217,11 @@ button.bslot:hover{background:#f6f9ff}
 
 @page{size:A4 portrait;margin:8mm}
 /* bouts and results */
+.proposal{border-color:var(--accent);background:#f5f8fe}
+.proposal tr.moved td{color:var(--accent)}
+.progress .prgcourts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.prgcourt{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;display:flex;flex-direction:column;gap:2px}
+.prgcourt.late{border-color:var(--warn);background:#fff8e6}
 .resgroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:start}
 .resgroup{display:flex;flex-direction:column;gap:8px}
 .resgroup h3{font-size:16px;margin:0}

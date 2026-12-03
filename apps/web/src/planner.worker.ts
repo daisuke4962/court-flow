@@ -3,12 +3,12 @@
 // another court, so the search keeps the published timetable as far as it can.
 import { anneal, buildModel, complete, decode, quickPlan, score, toIds, toOrders, type State } from '@court-flow/shared';
 
-export interface PlanRequest { state: State; dayId: string; budgetMs: number; seed: number }
+export interface PlanRequest { state: State; dayId: string; budgetMs: number; seed: number; /** The time now, for a day under way. */ now?: number }
 export interface PlanReply { courts: string[][]; end: number; evals: number; improved: boolean }
 
 self.onmessage = (ev: MessageEvent<PlanRequest>) => {
-  const { state, dayId, budgetMs, seed } = ev.data;
-  const M = buildModel(state, dayId);
+  const { state, dayId, budgetMs, seed, now } = ev.data;
+  const M = buildModel(state, dayId, now === undefined ? undefined : { now });
   // Start from the better of the quick plan (which includes the published one) and the plan there is
   // now, completed with any category it lacks.
   const quick = quickPlan(M);

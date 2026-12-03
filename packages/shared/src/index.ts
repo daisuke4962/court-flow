@@ -9,3 +9,4 @@ export * from './state.ts';
 export * from './protocol.ts';
 export * from './bouts.ts';
 export * from './results.ts';
+export * from './forecast.ts';

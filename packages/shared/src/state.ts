@@ -40,6 +40,8 @@ export interface Publication {
   times: Record<string, PublishedTime>;
   /** Withdrawn: kept only so the next publication carries on the numbering. */
   off?: boolean;
+  /** Bout numbers given out with it: "<category id>|<bout name>" -> [court, number] (bouts.ts). */
+  nos?: Record<string, [number, number]>;
 }
 
 /** Bumped when the record's lines change in a way an older app could not read. */
@@ -85,7 +87,7 @@ export type Action =
   | { t: 'plan'; dayId: string; plan: Plan }
   | { t: 'planRemoved'; dayId: string }
   /** Publishes a day's timetable: the times worked out on the page from the plan at that moment. */
-  | { t: 'publish'; dayId: string; at: string; times: Record<string, PublishedTime> }
+  | { t: 'publish'; dayId: string; at: string; times: Record<string, PublishedTime>; nos?: Record<string, [number, number]> }
   | { t: 'unpublish'; dayId: string }
   /** Records (or corrects) who won a bout and how. `bout` names it in its category (results.ts). */
   | { t: 'result'; categoryId: string; bout: string; result: BoutResult }
@@ -296,6 +298,15 @@ export function check(s: State, a: Action): Refusal | null {
         if (!c || (c.dayId || first) !== day.id) return invalid(['category']);
         if (!ok(x)) return invalid(['time']);
       }
+      if (a.nos !== undefined) {
+        if (!a.nos || typeof a.nos !== 'object' || Array.isArray(a.nos) || Object.keys(a.nos).length > 20000) return invalid(['nos']);
+        const seen = new Set<string>();
+        for (const [k, v] of Object.entries(a.nos)) {
+          if (k.length > 200 || !Array.isArray(v) || v.length !== 2 || !Number.isInteger(v[0]) || v[0] < 0 || v[0] >= day.courts
+            || !Number.isInteger(v[1]) || v[1] < 1 || v[1] > 9999 || seen.has(`${v[0]}-${v[1]}`)) return invalid(['nos']);
+          seen.add(`${v[0]}-${v[1]}`);
+        }
+      }
       return Object.keys(a.times).length ? null : invalid(['empty']);
     }
     case 'unpublish': {
@@ -423,7 +434,7 @@ function applyRaw(s: State, a: Action): State {
     }
     case 'publish': {
       const version = (s.published[a.dayId]?.version ?? 0) + 1;
-      return { ...s, published: { ...s.published, [a.dayId]: { at: a.at, version, times: a.times } } };
+      return { ...s, published: { ...s.published, [a.dayId]: { at: a.at, version, times: a.times, ...(a.nos ? { nos: a.nos } : {}) } } };
     }
     case 'result':
       return { ...s, results: { ...s.results, [a.categoryId]: { ...s.results[a.categoryId], [a.bout]: a.result } } };
