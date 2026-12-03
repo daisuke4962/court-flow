@@ -29,7 +29,7 @@
 2. **エントリー**：申込みの表（Excel・CSV）を読み込むか、手で入れます。
 3. **カテゴリ**：年齢・性別・体重などでカテゴリを作り、選手を振り分けます。人数の少ないカテゴリの統合もここで。
 4. **抽選・トーナメント表**：シードを決めて抽選し、確定します。同じ所属の選手は離して組まれます。
-5. **タイムスケジュール**：カテゴリをコートに割り当て、予定時刻を出します（自動で組むこともできます）。公開すると試合番号が決まります。
+5. **タイムスケジュール**：カテゴリをコートに割り当て、予定時刻を出します（自動で組むこともできます）。公開すると試合番号が決まります。自動で組む仕組みは [タイムスケジュールはどう作られるか](docs/timetable.md) で解説しています。
 6. **端末と画面**：コート・待機所の端末用の QR コードと、係ごとの **手順カード** を印刷します。
 7. **印刷・書き出し**：トーナメント表、出場者一覧、コート別の時間などを印刷します。
 
@@ -77,7 +77,7 @@ Court Flow runs an open taekwondo tournament from one PC at the venue: entries, 
 
 **Install.** Download `CourtFlow-Setup-<version>.exe` from the [latest release](https://github.com/daisuke4962/court-flow/releases/latest) and run it. The installer is not signed, so Windows SmartScreen warns the first time: choose "More info", then "Run anyway". On first start Windows asks whether the app may use the network: **allow it on private networks**, or the court devices cannot connect. If the venue Wi-Fi is marked as a public network, switch it to private in Windows settings.
 
-**Before the day,** work down the menu on the left: tournament settings, entries, categories, draws, timetable, devices and screens (QR codes and role cards for each court and the waiting area), print and export. Use "Tournament records" → "Practice tournament" to rehearse with the staff on a copy; the real record does not change.
+**Before the day,** work down the menu on the left (how the timetable is made automatically: [docs/timetable.md](docs/timetable.md#english-summary)): tournament settings, entries, categories, draws, timetable, devices and screens (QR codes and role cards for each court and the waiting area), print and export. Use "Tournament records" → "Practice tournament" to rehearse with the staff on a copy; the real record does not change.
 
 **On the day,** set up the USB backup ("Tournament records"), hand out the role cards, and open the venue monitors from "Devices and screens" (they go full screen on a second display; F11 toggles). Competitors who have not arrived can be called aloud with 🔊 Call.
 
