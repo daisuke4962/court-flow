@@ -1,7 +1,8 @@
 // The CSV files: built from the tournament as it stands, downloaded by the browser.
-import { ageOn, entryName, rankLabel, safeFileName, toCsv, type Category, type Entry, type State } from '@court-flow/shared';
+import { ageOn, dateText, entryName, placeText, rankLabel, safeFileName, toCsv, type Category, type Entry, type State } from '@court-flow/shared';
 import type { T } from '../src/i18n.ts';
 import { conditionText, FORMAT } from './Categories.tsx';
+import { certDate, certLayoutOf } from './Certificates.tsx';
 import { boutLines, catStatus, memberNames, scoreLines, STATUS_KEY, winners } from './ResultSheets.tsx';
 import { clubText, dateOf, listed, type SheetContext } from './Sheets.tsx';
 
@@ -82,14 +83,17 @@ export function drawsCsv(x: SheetContext): string {
 /** The prize winners (3rd and above) of the given categories, for the awards. */
 export function winnersCsv(x: SheetContext, cats: Category[]): string {
   const { t } = x;
-  const rows: Cells[] = [[t('colCategory'), t('catEvent'), t('colPlace'), t('colEntry'), t('colClub'), t('colMembers'), t('colStatus')]];
+  // The place in words and the date, as on the certificates, for printing them by mail merge in Word.
+  const L = certLayoutOf(x);
+  const rows: Cells[] = [[t('colCategory'), t('catEvent'), t('colPlace'), t('colEntry'), t('colClub'), t('colMembers'), t('colStatus'), t('colCertPlace'), t('colCertDate')]];
   for (const c of cats) {
     const st = t(STATUS_KEY[catStatus(x, c)]);
     const ws = winners(x, c);
-    if (!ws.length) rows.push([c.name, t(c.event === 'K' ? 'catK' : 'catP'), null, '', '', '', st]);
+    const date = dateText(certDate(L, c, x), L, L.fields.date.vertical);
+    if (!ws.length) rows.push([c.name, t(c.event === 'K' ? 'catK' : 'catP'), null, '', '', '', st, '', date]);
     for (const w of ws) rows.push([
       c.name, t(c.event === 'K' ? 'catK' : 'catP'), w.place, w.e ? entryName(w.e, x.athletes) : '', w.e ? clubText(w.e, x.athletes) : '',
-      w.e ? memberNames(w.e, x) : '', st,
+      w.e ? memberNames(w.e, x) : '', st, placeText(w.place, L, L.fields.place.vertical), date,
     ]);
   }
   return toCsv(rows);

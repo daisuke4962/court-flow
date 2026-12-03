@@ -253,6 +253,8 @@ app.post('/api/files/new', (req, res) => {
         { t: 'days', days: prev.days.map(d => ({ ...d, date: '' })) },
         // The categories carry over too (the organiser's own, reused year to year); the entries do not.
         ...(prev.categories.length ? [{ t: 'categoriesAdded' as const, categories: prev.categories }] : []),
+        // So does the certificate layout (the same paper, year after year), except a fixed date.
+        ...(prev.certificate ? [{ t: 'certificate' as const, layout: { ...prev.certificate, date: '' } }] : []),
       ];
       for (const a of carried) {
         if (check(state, a)) continue;

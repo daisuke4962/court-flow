@@ -3,15 +3,16 @@ import { ageBaseDate, boutNo, dayTimetable, type Action, type Category, type Ent
 import type { Key, T } from '../src/i18n.ts';
 import { Seg } from './CategoryDialog.tsx';
 import { categoriesCsv, download, drawsCsv, entriesCsv, resultsCsv, winnersCsv } from './exports.ts';
+import { CertPrint } from './Certificates.tsx';
 import { boutNumbers, ResultsSheet, WinnersSheet } from './ResultSheets.tsx';
 import { BracketSheets, EntryListSheet, RoundRobinSheet, ScoreOrderSheet, type SheetContext } from './Sheets.tsx';
 import { BoutOrderSheets, ClubSheets, CourtTimesSheet } from './TimeSheets.tsx';
 
-type What = 'list' | 'draw' | 'times' | 'order' | 'clubs' | 'winners' | 'results';
-const HASHES: What[] = ['list', 'times', 'order', 'clubs', 'winners', 'results'];
+type What = 'list' | 'draw' | 'times' | 'order' | 'clubs' | 'winners' | 'results' | 'certs';
+const HASHES: What[] = ['list', 'times', 'order', 'clubs', 'winners', 'results', 'certs'];
 
 /** Chooses what to print, shows it as pages, and prints it (the print dialog can also save a PDF). */
-export function PrintPage({ t, reply }: { t: T; reply: StateReply; act: (...a: Action[]) => Promise<void> }) {
+export function PrintPage({ t, reply, act, onDirty }: { t: T; reply: StateReply; act: (...a: Action[]) => Promise<void>; onDirty: (d: boolean) => void }) {
   const s = reply.state;
   const [what, setWhat] = useState<What>(() => HASHES.find(h => location.hash === `#print-${h}`) ?? 'draw');
   const [event, setEvent] = useState<'all' | EventKind>('all');
@@ -51,7 +52,8 @@ export function PrintPage({ t, reply }: { t: T; reply: StateReply; act: (...a: A
   const dayOf = (c: Category) => c.dayId || s.days[0]?.id;
   const shown = s.categories.filter(c => (event === 'all' || c.event === event) && (day === 'all' || dayOf(c) === day));
   const chosen = shown.filter(c => !off.has(c.id));
-  const resultSheet = what === 'winners' || what === 'results';
+  const certs = what === 'certs';
+  const resultSheet = what === 'winners' || what === 'results' || certs;
   const notDrawn = what === 'draw' || resultSheet ? chosen.filter(c => !s.draws[c.id]) : [];
   const drawn = chosen.filter(c => s.draws[c.id]);
   const drafts = what === 'draw' ? chosen.filter(c => s.draws[c.id] && !s.draws[c.id].locked) : [];
@@ -68,7 +70,7 @@ export function PrintPage({ t, reply }: { t: T; reply: StateReply; act: (...a: A
     <div className="printpage">
       <div className="noprint printctl">
         <div className="row">
-          <Seg value={what} onChange={setWhat} options={[['draw', t('printDraws')], ['list', t('printLists')], ['times', t('printTimes')], ['order', t('printOrder')], ['clubs', t('printClubs')], ['winners', t('printWinners')], ['results', t('printResults')]]} />
+          <Seg value={what} onChange={setWhat} options={[['draw', t('printDraws')], ['list', t('printLists')], ['times', t('printTimes')], ['order', t('printOrder')], ['clubs', t('printClubs')], ['winners', t('printWinners')], ['results', t('printResults')], ['certs', t('printCerts')]]} />
           {!timetable && <Seg value={event} onChange={setEvent} options={[['all', t('allEvents')], ['K', t('catK')], ['P', t('catP')]]} />}
           {s.days.length > 1 && (
             <select className="field narrow" value={day} onChange={e => setDay(e.target.value)}>
@@ -81,7 +83,7 @@ export function PrintPage({ t, reply }: { t: T; reply: StateReply; act: (...a: A
           <span className="spacer" />
           <button className="btn primary" disabled={timetable ? !planned.length : !chosen.length} onClick={() => window.print()}>{t('doPrint')}</button>
         </div>
-        <p className="help">{t(timetable ? 'printTimesHelp' : resultSheet ? 'printResultsHelp' : 'printHelp')}</p>
+        {!certs && <p className="help">{t(timetable ? 'printTimesHelp' : resultSheet ? 'printResultsHelp' : 'printHelp')}</p>}
         {timetable && unplanned.length > 0 && <p className="warn-text small">{t('noPlanDays', { days: unplanned.map(x => t('day', { n: x.n })).join('、') })}</p>}
         {!timetable && <details className="catpick">
           <summary>{t('chooseCats', { n: chosen.length, m: shown.length })}</summary>
@@ -106,7 +108,8 @@ export function PrintPage({ t, reply }: { t: T; reply: StateReply; act: (...a: A
         {saved && <p className="ok-text small">{t('savedAs', { f: saved })}</p>}
       </div>
 
-      <div className={`printroot${pagePer ? ' perpage' : ''}`}>
+      {certs && <CertPrint x={x} cats={drawn} act={act} onDirty={onDirty} />}
+      {!certs && <div className={`printroot${pagePer ? ' perpage' : ''}`}>
         {!timetable && !chosen.length && <p className="muted noprint">{t('nothingToPrint')}</p>}
         {timetable && !planned.length && <p className="muted noprint">{t('nothingToPrintTimes')}</p>}
         {what === 'times' && planned.map(({ day, n, tt }) => <CourtTimesSheet key={day.id} x={x} day={day} n={n} tt={tt} />)}
@@ -122,7 +125,7 @@ export function PrintPage({ t, reply }: { t: T; reply: StateReply; act: (...a: A
           if (d.format === 'roundRobin') return <RoundRobinSheet key={c.id} c={c} d={d} x={x} results={withResults} />;
           return <ScoreOrderSheet key={c.id} c={c} d={d} x={x} results={withResults} />;
         })}
-      </div>
+      </div>}
     </div>
   );
 }

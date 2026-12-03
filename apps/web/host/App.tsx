@@ -99,7 +99,7 @@ export function App() {
             : page === 'schedule' ? <SchedulePage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'results' ? <ResultsPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'devices' ? <DevicesPage key={r.file} t={t} reply={r} />
-            : page === 'print' ? <PrintPage key={r.file} t={t} reply={r} act={tour.act} />
+            : page === 'print' ? <PrintPage key={r.file} t={t} reply={r} act={tour.act} onDirty={setDirty} />
             : <p className="muted">{t('later')}</p>}
         </main>
       </div>

@@ -227,6 +227,32 @@ button.bslot:hover{background:#f6f9ff}
 .bsvg text.cl{font-size:12px;fill:#333}
 .bsvg text.off{text-decoration:line-through;fill:#666}
 .finalhead{font-size:13pt;margin:4mm 0 1mm}
+/* certificates */
+.certctl .certgrid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px 24px}
+.certcol{display:flex;flex-direction:column;gap:6px}
+.certtable{border-collapse:collapse;font-size:13px}
+.certtable th,.certtable td{padding:2px 4px;text-align:left;white-space:nowrap}
+.certtable tr.off td{opacity:.5}
+.field.tiny{width:72px;height:30px;padding:0 6px;font-size:13px}
+.certroot{align-items:center}
+.certpage{position:relative;background:#fff;color:#000;box-shadow:0 1px 4px rgba(0,0,0,.15);overflow:hidden;flex:none}
+.certpage.mincho{font-family:"Yu Mincho","游明朝","YuMincho","Hiragino Mincho ProN","MS Mincho","Times New Roman",serif}
+.certpage.gothic{font-family:"Yu Gothic","游ゴシック","Meiryo","Hiragino Sans",Arial,sans-serif}
+.certlayer{position:absolute;inset:0}
+.certbg{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;opacity:.45;pointer-events:none}
+.certscale{position:absolute;left:0;top:0}
+.certframe{position:absolute;inset:9mm;border:1.4mm double #333}
+.certframe::after{content:"";position:absolute;inset:2.2mm;border:0.3mm solid #555}
+.certf{position:absolute;display:flex;align-items:center;line-height:1.3;box-sizing:border-box}
+.certf.a-start{justify-content:flex-start}
+.certf.a-center{justify-content:center}
+.certf.a-end{justify-content:flex-end}
+.certf.v{writing-mode:vertical-rl}
+.certf span{white-space:pre;flex:none}
+.certf.wrap span{white-space:pre-wrap;flex:0 1 auto;line-height:1.7;letter-spacing:.05em}
+.certf.v span{letter-spacing:.12em}
+.certf.test{outline:0.3mm dashed #2a6fdb;background:rgba(42,111,219,.06);cursor:move;touch-action:none}
+.certlabel{position:absolute;left:0;top:0;writing-mode:horizontal-tb;font:normal 2.6mm/1 sans-serif;color:#fff;background:#2a6fdb;padding:0.4mm 0.8mm;white-space:nowrap;transform:translateY(-100%)}
 .rolecard{gap:5mm}
 .rolecard .cardhead{display:flex;gap:6mm;align-items:flex-start;border-bottom:1.5pt solid #000;padding-bottom:4mm}
 .rolecard .cardhead .tourn{font-size:11pt}
@@ -409,6 +435,10 @@ button.who:active{filter:brightness(.95)}
   .perpage .sheet.flow{break-after:page;page-break-after:always;margin-bottom:0}
   .sheet.flow.courtpage{break-after:page;page-break-after:always;margin-bottom:0}
   .sheet:last-child{break-after:auto;page-break-after:auto}
+  .certroot{display:block}
+  .certpage{box-shadow:none;break-after:page;page-break-after:always}
+  .certpage:last-child{break-after:auto;page-break-after:auto}
+  .certf.test{background:none}
 }
 /* timetable */
 .busy{font-weight:600;color:var(--accent)}

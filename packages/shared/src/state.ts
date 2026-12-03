@@ -13,6 +13,7 @@ import { checkDays, checkSettings, DEFAULT_SETTINGS, defaultDay, type Day, type 
 import { checkAthlete, checkEntry, type Athlete, type Entry } from './entries.ts';
 import { checkCategory, type Category } from './categories.ts';
 import { checkDraw, type Draw } from './draw.ts';
+import { checkCertificate, type CertLayout } from './certificate.ts';
 import { categoryBouts, checkArrival, checkResult, checkScore, hasResults, type BoutResult, type PoomsaeScore } from './results.ts';
 
 /** A day's plan: the categories each court takes, in order. The times are worked out from it. */
@@ -95,7 +96,9 @@ export type Action =
   /** A competitor has come to the waiting area for a bout (here), or that is taken back. `at` as in BoutResult. */
   | { t: 'arrived'; categoryId: string; bout: string; entryId: string; here: boolean; at: number }
   /** A poomsae score in a category ranked by score; null takes it away. `at` as in BoutResult. */
-  | { t: 'score'; categoryId: string; entryId: string; score: number | null; at: number };
+  | { t: 'score'; categoryId: string; entryId: string; score: number | null; at: number }
+  /** Where and how the certificates are printed. */
+  | { t: 'certificate'; layout: CertLayout };
 
 export interface State {
   settings: Settings;
@@ -119,10 +122,12 @@ export interface State {
   scores: Record<string, Record<string, PoomsaeScore>>;
   /** Category id -> bout name -> entry id -> when they came to the waiting area for it. */
   arrivals: Record<string, Record<string, Record<string, number>>>;
+  /** The certificate layout, once one is saved. */
+  certificate: CertLayout | null;
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {} };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -138,6 +143,10 @@ export function check(s: State, a: Action): Refusal | null {
       // Switching to one event leaves no room for a fixed poomsae/kyorugi split.
       if (!problems.length) problems.push(...checkDays(s.days, a.settings?.events).filter(p => p.field.endsWith('poomsaeCourts')));
       return problems.length ? { code: 'invalid', problems } : null;
+    }
+    case 'certificate': {
+      const p = checkCertificate(a.layout);
+      return p.length ? invalid(p) : null;
     }
     case 'days': {
       const problems = checkDays(a.days, s.settings.events);
@@ -418,6 +427,7 @@ function applyRaw(s: State, a: Action): State {
   switch (a.t) {
     case 'settings': return { ...s, settings: { ...DEFAULT_SETTINGS, ...a.settings } };
     case 'days': return { ...s, days: a.days };
+    case 'certificate': return { ...s, certificate: a.layout };
     case 'import': return { ...s, athletes: [...s.athletes, ...a.athletes], entries: [...s.entries, ...a.entries] };
     case 'athlete': return { ...s, athletes: upsert(s.athletes, a.athlete) };
     case 'athleteRemoved': {
