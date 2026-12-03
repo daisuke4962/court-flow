@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anneal, buildModel, decode, quickPlan, type Model, type Schedule } from './schedule.ts';
+import { anneal, buildModel, decode, drift, publishTimes, quickPlan, toIds, toOrders, type Model, type Schedule } from './schedule.ts';
+import { check } from './state.ts';
 import { apply, initialState, type State } from './state.ts';
 import { blankAthlete } from './entries.ts';
 import { blankCategory, type Category } from './categories.ts';
@@ -19,6 +20,10 @@ function verify(M: Model, sch: Schedule): string[] {
     for (const [j, lag] of t.deps) if (sch.start[i] < sch.end[j] + lag) out.push(`rest ${j}->${i}`);
     if (M.lunch && t.dur <= 1800 && sch.start[i] < M.lunch[1] && sch.end[i] > M.lunch[0]) out.push(`lunch ${i}`);
     if (M.detach[i] && (sch.court[i] !== M.finalsCourt || sch.start[i] < M.finalsFrom!)) out.push(`final early ${i}`);
+  });
+  // never before the published time
+  M.divisions.forEach((_, d) => {
+    if (M.pubStart[d] >= 0 && sch.divStart[d] >= 0 && sch.divStart[d] < M.pubStart[d]) out.push(`before published ${d}`);
   });
   // one bout at a time on a court
   M.courts.forEach((_, c) => {
@@ -114,6 +119,11 @@ test('bracket bouts: byes skipped, rounds chained, third place only with two rea
   M = buildModel(s, 'd1');
   assert.equal(M.divisions[0].estimated, false);
   assert.equal(M.tasks.filter(t => t.label.kind === 'bout').length, n - 1);
+  // An entry that withdraws after the draw gives a walkover: one bout fewer.
+  s = apply(s, { t: 'drawLocked', categoryId: 'k0', locked: true });
+  s = apply(s, { t: 'withdrawn', entryId: members[0], withdrawn: true });
+  M = buildModel(s, 'd1');
+  assert.equal(M.tasks.filter(t => t.label.kind === 'bout').length, n - 2);
 });
 
 test('every plan the scheduler runs keeps the rules, for each order of events', () => {
@@ -189,4 +199,69 @@ test('plan actions: the day own categories only, one list per court, kept true w
   // Fewer courts: the last court's categories come off the plan.
   s = apply(s, { t: 'days', days: [{ ...s.days[0], courts: 2 }, s.days[1]] });
   assert.deepEqual(s.plans.d1.courts, [['k0'], ['k2']]);
+});
+
+/** Publishes the day as the quick plan has it, and saves that plan. */
+function published(s: State): State {
+  const M = buildModel(s, 'd1');
+  const o = quickPlan(M);
+  s = apply(s, { t: 'plan', dayId: 'd1', plan: { courts: toIds(M, o), how: 'auto' } });
+  return apply(s, { t: 'publish', dayId: 'd1', at: '2026-12-03 18:00', times: publishTimes(M, decode(M, o)) });
+}
+
+test('publish: numbered versions, withdrawn and published again, refused when wrong', () => {
+  let s = published(sample(6, 2, 6, 21));
+  assert.equal(s.published.d1.version, 1);
+  const times = s.published.d1.times;
+  assert.equal(Object.keys(times).length, buildModel(s, 'd1').divisions.length);
+  assert.ok(check(s, { t: 'publish', dayId: 'd1', at: 'x', times: { k0: { court: 9, start: 0, end: 1 } } }));
+  assert.ok(check(s, { t: 'publish', dayId: 'd1', at: 'x', times: { nope: { court: 0, start: 0, end: 1 } } }));
+  assert.ok(check(s, { t: 'publish', dayId: 'd1', at: 'x', times: {} }));
+  s = apply(s, { t: 'unpublish', dayId: 'd1' });
+  assert.equal(buildModel(s, 'd1').pubStart.every(x => x < 0), true);
+  assert.ok(check(s, { t: 'unpublish', dayId: 'd1' }));
+  s = apply(s, { t: 'publish', dayId: 'd1', at: 'y', times });
+  assert.equal(s.published.d1.version, 2);
+  assert.equal(s.published.d1.off, undefined);
+  // A removed day takes its publication with it.
+  s = apply(s, { t: 'days', days: [s.days[0], { ...defaultDay('d2') }] });
+  s = apply(s, { t: 'category', category: { ...s.categories[5], dayId: 'd2' } });
+  const a = { t: 'publish' as const, dayId: 'd2', at: 'z', times: { k5: { court: 0, start: 36000, end: 39600 } } };
+  assert.equal(check(s, a), null);
+  s = apply(s, a);
+  assert.equal(s.published.d2.version, 1);
+  s = apply(s, { t: 'days', days: [s.days[0]] });
+  assert.equal(s.published.d2, undefined);
+});
+
+test('published: the same plan gives the same times, and nothing starts earlier after withdrawals', () => {
+  let s = published(sample(14, 6, 12, 23));
+  let M = buildModel(s, 'd1');
+  const same = decode(M, toOrders(M, s.plans.d1.courts));
+  assert.deepEqual(drift(M, same), { later: 0, moved: 0, changed: 0, maxLate: 0 });
+  // Half the entries of every other category withdraw: those categories get shorter.
+  const ws = s.entries.filter((_, i) => i % 4 === 0).map(e => ({ t: 'withdrawn' as const, entryId: e.id, withdrawn: true }));
+  for (const w of ws) s = apply(s, w);
+  M = buildModel(s, 'd1');
+  const sch = decode(M, toOrders(M, s.plans.d1.courts));
+  assert.deepEqual(verify(M, sch), []);
+  const r = anneal(M, quickPlan(M), 800, lcg(5));
+  assert.deepEqual(verify(M, r.schedule), []);
+});
+
+test('re-making after publishing keeps the published times better than planning afresh', () => {
+  let s = published(sample(16, 4, 10, 29));
+  // Late entries: a few categories grow.
+  const extra = Array.from({ length: 12 }, (_, i) => ({ ...blankAthlete(`late${i}`), name: `L${i}`, club: 'late' }));
+  const es = extra.map((a, i) => ({ id: `el${i}`, event: 'K' as const, type: 'single' as const, athleteIds: [a.id], label: '', categoryHint: '', withdrawn: false }));
+  s = apply(s, { t: 'import', source: 't', athletes: extra, entries: es });
+  s = apply(s, { t: 'assign', changes: es.map((e, i) => [e.id, `k${i % 3}`] as [string, string]) });
+  const M = buildModel(s, 'd1');
+  const kept = anneal(M, quickPlan(M), 1500, lcg(7));
+  const fresh = buildModel({ ...s, published: {} }, 'd1');
+  const free = anneal(fresh, quickPlan(fresh), 1500, lcg(7));
+  const dKept = drift(M, kept.schedule), dFree = drift(M, free.schedule);
+  assert.deepEqual(verify(M, kept.schedule), []);
+  assert.ok(dKept.later + 600 * dKept.moved <= dFree.later + 600 * dFree.moved, JSON.stringify({ dKept, dFree }));
+  assert.ok(dKept.moved <= 2, JSON.stringify(dKept));
 });

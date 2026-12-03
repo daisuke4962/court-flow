@@ -13,11 +13,14 @@
 //  - a court runs at most `cap` categories at once;
 //  - with both events: poomsae first venue-wide, or first on each court, or mixed;
 //  - nothing runs over the lunch break (a long poomsae group pauses for it instead);
-//  - with finals on a main court, bracket finals (and third-place bouts) go there, not before the set time.
+//  - with finals on a main court, bracket finals (and third-place bouts) go there, not before the set time;
+//  - once the day's timetable is published, no category starts before its published time (the Kodokan
+//    rule 原則早めません: competitors plan around it), and the search avoids making them later or moving
+//    them to another court.
 // Times are seconds from midnight.
 import { boutSeconds, minutesOf, type Day, type Settings } from './settings.ts';
 import type { Category } from './categories.ts';
-import type { State } from './state.ts';
+import type { PublishedTime, State } from './state.ts';
 import { bracketSize, roundRobinRounds, roundsOf, seedOrder } from './draw.ts';
 
 export type CourtKind = 'K' | 'P' | 'KP';
@@ -79,6 +82,9 @@ export interface Model {
   /** For each task, whether it waits for the finals on court `finalsCourt`. Poomsae finals do only when
    *  the events run in parallel: otherwise holding them back would hold back every kyorugi bout too. */
   detach: boolean[];
+  /** Each division's published start and court, or -1 (not published, or no publication). */
+  pubStart: number[];
+  pubCourt: number[];
   // derived
   divTasks: number[][];
   succ: [number, number][][];
@@ -135,10 +141,12 @@ export function buildModel(s: State, dayId: string): Model {
     } else {
       // A bracket: who is in round one comes from the draw, or (before the draw) from the seeding ranks.
       const size = draw?.format === 'bracket' ? draw.slots.length : bracketSize(n);
+      // A place whose entry has withdrawn is a walkover: no bout, like a bye.
+      const inDraw = (x: string | null) => x !== null && ids.includes(x);
       const ranks = seedOrder(size);
       const R = roundsOf(size);
       let level: { task: number | null; present: boolean }[] = Array.from({ length: size }, (_, i) =>
-        ({ task: null, present: draw?.format === 'bracket' ? draw.slots[i] !== null : ranks[i] <= n }));
+        ({ task: null, present: draw?.format === 'bracket' ? inDraw(draw.slots[i]) : ranks[i] <= n }));
       const levels = [level];
       for (let r = 1; r <= R; r++) {
         const next: typeof level = [];
@@ -187,12 +195,16 @@ export function buildModel(s: State, dayId: string): Model {
   const finalsCourt = Math.max(0, courts.findIndex(k => k.includes('K')));
   const order = set.events === 'KP' ? set.order : 'parallel';
   const finalsFrom = set.mainFinals ? minutesOf(set.mainFinalsFrom) * 60 : null;
+  const pub = s.published[day.id];
+  const live = pub && !pub.off ? pub.times : {};
+  const pubStart = divisions.map(d => live[d.catId]?.start ?? -1);
+  const pubCourt = divisions.map(d => live[d.catId]?.court ?? -1);
   const detach = tasks.map(t => finalsFrom !== null && t.final && courts[finalsCourt].includes(t.kind) && (t.kind === 'K' || order === 'parallel'));
   return {
     dayId: day.id, courts, tasks, divisions, idle,
     start: minutesOf(day.start) * 60, endTarget: day.endTarget ? minutesOf(day.endTarget) * 60 : null,
     rest, cross: set.crossMin * 60, sw: set.switchMin * 60, cap: set.cap,
-    order, lunch, finalsFrom, finalsCourt, detach,
+    order, lunch, finalsFrom, finalsCourt, detach, pubStart, pubCourt,
     divTasks, succ, conflicts: conf.map(x => [...x]), eligible, index: new Map(divisions.map((d, i) => [d.catId, i])),
   };
 }
@@ -254,6 +266,7 @@ export function decode(M: Model, orders: number[][]): Schedule {
   };
   function earliest(t: Task, c: number, base: number): number {
     let s = Math.max(base, readyAt[t.id]);
+    if (!opened[t.div]) s = Math.max(s, M.pubStart[t.div]);   // not before the published time
     if (detached(t) && M.finalsFrom !== null) s = Math.max(s, M.finalsFrom);
     if (t.kind === 'K') {
       if (order === 'poomsaeFirst') { if (pLeft > 0) return INF; if (pEnd >= 0) s = Math.max(s, pEnd + sw); }
@@ -324,14 +337,36 @@ export function decode(M: Model, orders: number[][]): Schedule {
   return { start, end, court, courtOf, divStart, divEnd, courtEnd, end_: makespan, stuck };
 }
 
-/** The number every search makes smaller: the day's length, then a little for categories left idle. */
+/** Against the published timetable: a minute later counts half a minute of the day; another court, ten. */
+export const LATE_WEIGHT = 0.5;
+export const MOVE_COST = 600;
+
+/** How far a schedule has moved from the published times. */
+export function drift(M: Model, sch: Schedule) {
+  let later = 0, moved = 0, changed = 0, maxLate = 0;
+  M.divisions.forEach((_, d) => {
+    if (M.pubStart[d] < 0 || sch.divStart[d] < 0) return;
+    const late = Math.max(0, sch.divStart[d] - M.pubStart[d]);
+    const mv = sch.courtOf[d] !== M.pubCourt[d];
+    later += late; maxLate = Math.max(maxLate, late);
+    if (mv) moved++;
+    if (mv || late >= 60) changed++;
+  });
+  return { later, moved, changed, maxLate };
+}
+
+/**
+ * The number every search makes smaller: the day's length, then a little for categories left idle;
+ * once published, also the time categories start later than published and the ones on another court.
+ */
 export function score(M: Model, sch: Schedule): number {
   let excess = 0, unplaced = 0;
   M.divisions.forEach((d, i) => {
     if (sch.divStart[i] < 0) { unplaced++; return; }
     excess += sch.divEnd[i] - sch.divStart[i] - d.work;
   });
-  return sch.end_ + 0.1 * excess / Math.max(1, M.divisions.length) + unplaced * 1e7;
+  const dr = drift(M, sch);
+  return sch.end_ + 0.1 * excess / Math.max(1, M.divisions.length) + unplaced * 1e7 + LATE_WEIGHT * dr.later + MOVE_COST * dr.moved;
 }
 
 // ---------- plans ----------
@@ -354,6 +389,30 @@ export function spread(M: Model, divs: number[]): number[][] {
   return orders;
 }
 
+/** Adds the divisions a plan lacks, each to the end of the eligible court with the least work. */
+export function complete(M: Model, orders: number[][]): number[][] {
+  const o = M.courts.map((_, c) => [...(orders[c] ?? [])]);
+  const placed = new Set(o.flat());
+  const load = o.map(l => l.reduce((a, d) => a + M.divisions[d].work, 0));
+  M.divisions.forEach((dv, d) => {
+    if (placed.has(d) || !M.eligible[d].length) return;
+    let b = M.eligible[d][0];
+    for (const c of M.eligible[d]) if (load[c] < load[b]) b = c;
+    o[b].push(d); load[b] += dv.work;
+  });
+  return o;
+}
+
+/** The published timetable as a plan: each court's categories in published order, with any new ones added. */
+export function publishedPlan(M: Model): number[][] | null {
+  if (!M.pubStart.some(x => x >= 0)) return null;
+  const o: number[][] = M.courts.map(() => []);
+  const ds = M.divisions.map((_, d) => d).filter(d => M.pubStart[d] >= 0 && M.eligible[d].includes(M.pubCourt[d]));
+  ds.sort((a, b) => M.pubStart[a] - M.pubStart[b] || a - b);
+  for (const d of ds) o[M.pubCourt[d]].push(d);
+  return complete(M, o);
+}
+
 /** A quick plan (the benchmark's A0): the best of three simple rules. Instant; a starting point. */
 export function quickPlan(M: Model): number[][] {
   const ids = M.divisions.map((_, i) => i);
@@ -363,8 +422,8 @@ export function quickPlan(M: Model): number[][] {
     [...ids].sort((a, b) => M.divisions[a].rank - M.divisions[b].rank),
   ];
   let best: number[][] = [], bestF = Infinity;
-  for (const r of rules) {
-    const o = spread(M, r);
+  const pub = publishedPlan(M);
+  for (const o of [...(pub ? [pub] : []), ...rules.map(r => spread(M, r))]) {
     const f = score(M, decode(M, o));
     if (f < bestF) { bestF = f; best = o; }
   }
@@ -422,6 +481,15 @@ export function anneal(M: Model, init: number[][], budgetMs: number, rand: () =>
     else if (++sinceBest > 1500) { cur = best; sinceBest = 0; }
   }
   return { orders: best.o, schedule: best.sch, score: best.f, evals, ms: now() - t0 };
+}
+
+/** The times to publish for a schedule: each category that runs, with its court, start and end. */
+export function publishTimes(M: Model, sch: Schedule): Record<string, PublishedTime> {
+  const out: Record<string, PublishedTime> = {};
+  M.divisions.forEach((dv, d) => {
+    if (sch.divStart[d] >= 0) out[dv.catId] = { court: sch.courtOf[d], start: sch.divStart[d], end: sch.divEnd[d] };
+  });
+  return out;
 }
 
 /** Plan by category ids (what the record keeps) to plan by division index, for one model. */

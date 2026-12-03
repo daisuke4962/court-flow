@@ -1,5 +1,7 @@
 // The automatic planner, off the screen's thread: simulated annealing for a set time, then the best plan.
-import { anneal, buildModel, decode, quickPlan, score, toIds, toOrders, type State } from '@court-flow/shared';
+// Once the day is published, the score also counts lateness against the published times and moves to
+// another court, so the search keeps the published timetable as far as it can.
+import { anneal, buildModel, complete, decode, quickPlan, score, toIds, toOrders, type State } from '@court-flow/shared';
 
 export interface PlanRequest { state: State; dayId: string; budgetMs: number; seed: number }
 export interface PlanReply { courts: string[][]; end: number; evals: number; improved: boolean }
@@ -7,18 +9,19 @@ export interface PlanReply { courts: string[][]; end: number; evals: number; imp
 self.onmessage = (ev: MessageEvent<PlanRequest>) => {
   const { state, dayId, budgetMs, seed } = ev.data;
   const M = buildModel(state, dayId);
-  // Start from the better of the quick plan and the plan there is now (complete with any category it lacks).
+  // Start from the better of the quick plan (which includes the published one) and the plan there is
+  // now, completed with any category it lacks.
   const quick = quickPlan(M);
   const existing = state.plans[dayId];
   let init = quick;
   let before = Infinity;
   if (existing) {
     const cur = toOrders(M, existing.courts);
-    const placed = new Set(cur.flat());
-    if (placed.size === M.divisions.length) {
-      before = score(M, decode(M, cur));
-      if (before <= score(M, decode(M, quick))) init = cur;
-    }
+    const whole = new Set(cur.flat()).size === M.divisions.length;
+    const full = complete(M, cur);
+    const f = score(M, decode(M, full));
+    if (whole) before = f;
+    if (f <= score(M, decode(M, quick))) init = full;
   }
   let x = seed >>> 0 || 1;
   const rand = () => { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; return (x >>> 0) / 4294967296; };

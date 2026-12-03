@@ -21,6 +21,23 @@ export interface Plan {
   how: 'hand' | 'auto';
 }
 
+/** One category in a published timetable: its court (from 0) and expected start and end, seconds from midnight. */
+export interface PublishedTime { court: number; start: number; end: number }
+
+/**
+ * A day's timetable as it was published (a snapshot: later changes to the plan do not change it).
+ * Once a day is published, no category starts before its published time (see schedule.ts).
+ */
+export interface Publication {
+  /** When it was published, as the page's local time ("2026-12-03 18:20"). */
+  at: string;
+  /** 1 for the day's first publication, then 2, 3, ... */
+  version: number;
+  times: Record<string, PublishedTime>;
+  /** Withdrawn: kept only so the next publication carries on the numbering. */
+  off?: boolean;
+}
+
 /** Bumped when the record's lines change in a way an older app could not read. */
 export const SCHEMA = 1;
 export const MAX_IMPORT = 5000;
@@ -62,7 +79,10 @@ export type Action =
   | { t: 'drawRemoved'; categoryId: string }
   /** Sets a day's plan (made by hand, or found by the automatic planner on the page). */
   | { t: 'plan'; dayId: string; plan: Plan }
-  | { t: 'planRemoved'; dayId: string };
+  | { t: 'planRemoved'; dayId: string }
+  /** Publishes a day's timetable: the times worked out on the page from the plan at that moment. */
+  | { t: 'publish'; dayId: string; at: string; times: Record<string, PublishedTime> }
+  | { t: 'unpublish'; dayId: string };
 
 export interface State {
   settings: Settings;
@@ -78,10 +98,12 @@ export interface State {
   draws: Record<string, Draw>;
   /** Day id -> its plan. */
   plans: Record<string, Plan>;
+  /** Day id -> its published timetable. */
+  published: Record<string, Publication>;
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {} };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {} };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -219,6 +241,24 @@ export function check(s: State, a: Action): Refusal | null {
     }
     case 'planRemoved':
       return s.plans[a.dayId] ? null : { code: 'notFound' };
+    case 'publish': {
+      const day = s.days.find(d => d.id === a.dayId);
+      if (!day) return { code: 'notFound' };
+      if (typeof a.at !== 'string' || !a.at || a.at.length > 40 || !a.times || typeof a.times !== 'object' || Array.isArray(a.times)) return invalid(['format']);
+      const first = s.days[0]?.id;
+      const ok = (x: PublishedTime) => !!x && Number.isInteger(x.court) && x.court >= 0 && x.court < day.courts
+        && Number.isFinite(x.start) && Number.isFinite(x.end) && x.start >= 0 && x.end >= x.start && x.end < 7 * 86400;
+      for (const [id, x] of Object.entries(a.times)) {
+        const c = s.categories.find(y => y.id === id);
+        if (!c || (c.dayId || first) !== day.id) return invalid(['category']);
+        if (!ok(x)) return invalid(['time']);
+      }
+      return Object.keys(a.times).length ? null : invalid(['empty']);
+    }
+    case 'unpublish': {
+      const p = s.published[a.dayId];
+      return p && !p.off ? null : { code: 'notFound' };
+    }
     case 'drawRemoved': {
       const d = s.draws[a.categoryId];
       if (!d) return { code: 'notFound' };
@@ -287,6 +327,10 @@ function tidy(s: State): State {
     if (same) plans[dayId] = p; else { plansChanged = true; plans[dayId] = { ...p, courts }; }
   }
   if (plansChanged) out = { ...out, plans };
+  // A publication is a snapshot and keeps categories that have since gone; only a removed day takes it.
+  if (Object.keys(out.published).some(id => !dayIds.has(id))) {
+    out = { ...out, published: Object.fromEntries(Object.entries(out.published).filter(([id]) => dayIds.has(id))) };
+  }
   return out;
 }
 
@@ -321,6 +365,12 @@ function applyRaw(s: State, a: Action): State {
       delete plans[a.dayId];
       return { ...s, plans };
     }
+    case 'publish': {
+      const version = (s.published[a.dayId]?.version ?? 0) + 1;
+      return { ...s, published: { ...s.published, [a.dayId]: { at: a.at, version, times: a.times } } };
+    }
+    case 'unpublish':
+      return { ...s, published: { ...s.published, [a.dayId]: { ...s.published[a.dayId], off: true } } };
     case 'drawRemoved': {
       const draws = { ...s.draws };
       delete draws[a.categoryId];

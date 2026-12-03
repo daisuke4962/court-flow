@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  buildModel, clock, decode, quickPlan, toIds, toOrders,
+  buildModel, clock, decode, drift, publishTimes, quickPlan, toIds, toOrders,
   type Action, type CourtKind, type Plan, type StateReply,
 } from '@court-flow/shared';
 import type { Key, T } from '../src/i18n.ts';
@@ -8,6 +8,9 @@ import type { PlanReply, PlanRequest } from '../src/planner.worker.ts';
 
 const KIND: Record<CourtKind, Key> = { K: 'schKindK', P: 'schKindP', KP: 'schKindKP' };
 const BUDGETS = [5, 15, 30];
+const pad = (n: number) => String(n).padStart(2, '0');
+/** Local date and time, "2026-12-03 18:20". */
+const stamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 export function SchedulePage({ t, reply, act }: { t: T; reply: StateReply; act: (...a: Action[]) => Promise<void> }) {
   const s = reply.state;
@@ -70,6 +73,22 @@ export function SchedulePage({ t, reply, act }: { t: T; reply: StateReply; act: 
   // Each court's categories in the order they start (the order of events can put a later one first).
   const shown = useMemo(() => (orders && sch ? orders.map(l => [...l].sort((a, b) =>
     (sch.divStart[a] < 0 ? Infinity : sch.divStart[a]) - (sch.divStart[b] < 0 ? Infinity : sch.divStart[b]))) : []), [orders, sch]);
+  // The published timetable, and how far the plan has moved from it.
+  const pub = s.published[day.id];
+  const live = pub && !pub.off ? pub : null;
+  const now = useMemo(() => (sch ? publishTimes(M, sch) : null), [M, sch]);
+  const dr = live && sch ? drift(M, sch) : null;
+  const differs = !!live && !!now && (Object.keys(now).length !== Object.keys(live.times).length
+    || Object.entries(now).some(([id, x]) => { const p = live.times[id]; return !p || p.court !== x.court || p.start !== x.start || p.end !== x.end; }));
+  const gone = live ? Object.keys(live.times).filter(id => !M.index.has(id) || !now?.[id]) : [];
+  const added = live && now ? Object.keys(now).filter(id => !live.times[id]).length : 0;
+  const publish = () => {
+    if (!now || !Object.keys(now).length) return;
+    const v = (pub?.version ?? 0) + 1;
+    if (!confirm(t('pubConfirm', { v }) + (unplaced.length ? `\n\n${t('pubConfirmUnplaced', { n: unplaced.length })}` : ''))) return;
+    act({ t: 'publish', dayId: day.id, at: stamp(), times: now })
+      .then(() => setNote({ kind: 'ok', text: t('pubDone', { v }) }), () => setNote({ kind: 'err', text: t('saveFailed') }));
+  };
   const finalsOf = (d: number) => M.divTasks[d].filter(i => M.detach[i] && sch && sch.court[i] >= 0);
 
   return (
@@ -107,7 +126,26 @@ export function SchedulePage({ t, reply, act }: { t: T; reply: StateReply; act: 
           : <span className="muted"> · {t('schWithin', { t: clock(target), m: Math.floor((target - end) / 60) })}</span>)}
         {plan && <span className="muted small"> · {t(plan.how === 'auto' ? 'schHowAuto' : 'schHowHand')}</span>}
       </div>
+      {plan && sch && (
+        <div className={`subcard pubbox ${live && differs ? 'warnbox' : ''}`}>
+          <div className="row">
+            <span className="grow">
+              {!pub ? t('pubNone')
+                : pub.off ? t('pubOff', { v: pub.version })
+                : <><b>{t('pubLive', { v: pub.version, at: pub.at })}</b>{' '}
+                  {differs && dr && (dr.changed > 0 || gone.length > 0 || added > 0)
+                    ? <span className="warn-text">{dr.changed > 0 && t('pubChanged', { n: dr.changed })}{dr.maxLate >= 60 && ` ${t('pubMaxLate', { m: Math.round(dr.maxLate / 60) })}`}{added > 0 && ` ${t('pubAdded', { n: added })}`}</span>
+                    : differs ? <span className="muted">{t('pubEndsOnly')}</span>
+                    : <span className="muted">{t('pubSame')}</span>}</>}
+            </span>
+            {(!live || differs) && <button className="btn primary" onClick={publish}>{t(live || pub ? 'pubAgain' : 'pubNow', { v: (pub?.version ?? 0) + 1 })}</button>}
+            {live && <button className="btn ghost" onClick={() => confirm(t('pubOffConfirm', { v: live.version })) && act({ t: 'unpublish', dayId: day.id })}>{t('pubWithdraw')}</button>}
+          </div>
+          {gone.length > 0 && <div className="small warn-text">{t('pubGone', { names: gone.map(name).join('、') })}</div>}
+        </div>
+      )}
       <p className="help">
+        {live && `${t('pubNotBefore')} `}
         {t('schHelp', { cap: M.cap })}
         {M.lunch && ` ${t('schLunch', { s: clock(M.lunch[0]), e: clock(M.lunch[1]) })}`}
         {M.finalsFrom !== null && ` ${t('schFinalsNote', { c: M.finalsCourt + 1, t: clock(M.finalsFrom) })}`}
@@ -146,6 +184,13 @@ export function SchedulePage({ t, reply, act }: { t: T; reply: StateReply; act: 
                       <span className="muted"> · {t('schBouts', { n: M.divTasks[d].length })}</span>
                       {dv.estimated && <span className="tag st-none">{t('schEstimated')}</span>}
                     </div>
+                    {live && (() => {
+                      const p = live.times[dv.catId];
+                      if (!p) return <div className="small"><span className="tag">{t('pubNew')}</span></div>;
+                      const late = sch.divStart[d] - p.start;
+                      if (p.court === c && late < 60) return null;
+                      return <div className="small warn-text">{t('pubWas', { c: p.court + 1, t: clock(p.start) })}{late >= 60 && ` · ${t('pubLater', { m: Math.round(late / 60) })}`}</div>;
+                    })()}
                     {fin.length > 0 && <div className="small muted">{t('schFinal', { t: clock(Math.min(...fin.map(x => sch.start[x]))), c: M.finalsCourt + 1 })}</div>}
                     <div className="row cardbtns">
                       <button className="btn sm" title={t('moveUp')} disabled={!canSwap(shown[c][i - 1])} onClick={() => swap(shown[c][i - 1])}>↑</button>
