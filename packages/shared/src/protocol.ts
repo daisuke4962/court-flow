@@ -19,6 +19,8 @@
 //   GET  /api/backup               -> BackupReply       POST /api/backup { dir } -> BackupReply   POST /api/backup/now
 //   GET  /api/backup/drives        -> { drives: BackupDrive[] }
 //   POST /api/files/import?name=   (a record's bytes)  -> ImportRecordReply
+//   POST /api/files/practice { day, start } -> StateReply (a practice copy of the open record, opened)
+//   POST /api/files/trash { file }  -> FilesReply (a practice copy put aside)
 //
 // View-only pages (monitors, phones; from this PC, the venue's network or the outside link):
 //   GET  /api/public/state?rev=&file=  -> PublicReply, or 204 while the tournament has not changed
@@ -33,7 +35,15 @@ export interface StateReply {
   rev: number;          // how many actions the state holds
   skipped: number;      // actions in the record that no longer apply (shown as a warning)
   state: State;
+  /** Set while a practice copy is open: everything in it is practice, and its clock runs from `start`. */
+  practice?: PracticeInfo | null;
 }
+
+/**
+ * A practice copy: `of` is the record it was copied from, `start` the time of day its clock starts at
+ * (seconds), `offset` what is added to the real clock (seconds) so that it does.
+ */
+export interface PracticeInfo { of: string; start: number; offset: number }
 
 export interface ActRequest {
   /** The rev the page's state was at. If the server has moved on, the action is refused as stale. */
@@ -42,7 +52,7 @@ export interface ActRequest {
 }
 
 export type ErrorCode = 'stale' | 'invalid' | 'unknown' | 'localOnly' | 'notFound' | 'badRequest' | 'disk' | 'sheet' | 'forbidden' | 'hqOnly'
-  | 'backupBad' | 'backupOwn' | 'backupUnwritable' | 'notRecord';
+  | 'backupBad' | 'backupOwn' | 'backupUnwritable' | 'notRecord' | 'notPractice';
 
 /** The state for a staff device, with the server's time of day (seconds from midnight) to set its clock by. */
 export interface StaffReply extends StateReply { now: number }
@@ -72,7 +82,7 @@ export interface LearnedReply { learned: Record<string, Field> }
 /** GET /api/files/categories?file=<record>: another tournament's categories and days. */
 export interface CategoriesReply { categories: Category[]; days: Day[] }
 
-export interface FileInfo { file: string; name: string; startedAt: string; current: boolean }
+export interface FileInfo { file: string; name: string; startedAt: string; current: boolean; practice?: boolean }
 export interface FilesReply { files: FileInfo[] }
 
 export type Push = { t: 'changed'; rev: number; file: string };
@@ -81,7 +91,7 @@ export type Push = { t: 'changed'; rev: number; file: string };
  * The tournament for view-only pages (see publicState), with the server's time of day, whether names are
  * in it, and how often to ask again (seconds).
  */
-export interface PublicReply { app: string; file: string; rev: number; now: number; names: boolean; poll: number; state: State }
+export interface PublicReply { app: string; file: string; rev: number; now: number; names: boolean; poll: number; practice?: boolean; state: State }
 
 export type TunnelState = 'off' | 'starting' | 'up' | 'error';
 /** The link from outside the venue. error: 'missing' (no cloudflared) | 'spawn' | 'exited' | 'timeout'. */

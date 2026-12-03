@@ -42,9 +42,17 @@ process.on('unhandledRejection', e => console.error('unhandled rejection:', e));
 
 const store = new Store(DATA_DIR);
 const backup = new Backup(join(DATA_DIR, 'backup.json'), () => store.file, store.dir);
+// A practice copy is not the tournament: it is not backed up.
+backup.skip = () => !!store.practice;
 let state: State = initialState();
 let rev = 0;
 let skipped = 0;
+/** Seconds added to the real clock while a practice copy is open, so its clock runs from the time chosen. */
+let practiceOffset = 0;
+
+const realSeconds = () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); };
+/** The time of day results are stamped with and the day is planned from: the practice clock in a practice copy. */
+const secondsNow = () => (realSeconds() + practiceOffset + 86400) % 86400;
 
 function load() {
   const r = store.read();
@@ -52,6 +60,8 @@ function load() {
   state = out.state;
   rev = r.actions.length;
   skipped = out.skipped + r.damaged;
+  // Each time a practice copy is opened, its clock starts again from the time it was made with.
+  practiceOffset = store.practice ? store.practice.start - realSeconds() : 0;
   if (r.newer) console.warn(`record: ${store.name} was written by a newer version of the app`);
   if (skipped) console.warn(`record: ${skipped} line(s) of ${store.name} could not be applied`);
   console.log(`record: ${store.name}, ${rev} action(s)`);
@@ -60,7 +70,10 @@ load();
 // A copy on start too: the folder may have been away (the stick out) when the app was last closed.
 backup.changed();
 
-const reply = (): StateReply => ({ app: APP_VERSION, file: store.name, rev, skipped, state });
+const reply = (): StateReply => ({
+  app: APP_VERSION, file: store.name, rev, skipped, state,
+  practice: store.practice ? { ...store.practice, offset: practiceOffset } : null,
+});
 
 // ---------- pages that are open ----------
 
@@ -138,7 +151,6 @@ app.post('/api/act', (req: Request, res: Response) => {
   broadcast();
 });
 
-const secondsNow = () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); };
 const staffReply = (): StaffReply => ({ ...reply(), now: secondsNow() });
 
 app.get('/api/staff/state', (req, res) => {
@@ -182,7 +194,7 @@ app.get('/api/public/state', (req, res) => {
   if (Number(req.query.rev) === rev && req.query.file === store.name) return res.status(204).end();
   const names = !outside || state.settings.publicNames;
   // From outside the venue every request goes through the tunnel, which takes only so many at once.
-  const head: Omit<PublicReply, 'state'> = { app: APP_VERSION, file: store.name, rev, now: secondsNow(), names, poll: outside ? 15 : 5 };
+  const head: Omit<PublicReply, 'state'> = { app: APP_VERSION, file: store.name, rev, now: secondsNow(), names, poll: outside ? 15 : 5, practice: !!store.practice };
   res.type('json').send(`${JSON.stringify(head).slice(0, -1)},"state":${publicJson(names)}}`);
 });
 
@@ -274,6 +286,39 @@ app.post('/api/files/open', (req, res) => {
   backup.changed();
   res.json(reply());
   broadcast();
+});
+
+/**
+ * A practice copy of the open record, opened: staff practise on it with the same devices, and nothing
+ * in the real record changes. `start` is when its clock starts (seconds); the day being practised is
+ * dated today, so it runs as the tournament day would.
+ */
+app.post('/api/files/practice', (req, res) => {
+  const start = Number(req.body?.start);
+  const dayId = String(req.body?.day ?? '');
+  if (!Number.isInteger(start) || start < 0 || start >= 86400) return fail(res, 400, 'badRequest');
+  try {
+    store.startPractice(start);
+    load();
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const day = state.days.find(x => x.id === dayId) ?? state.days[0];
+    if (day && day.date !== today) {
+      // Only one day can be today: another day with today's date is moved off it.
+      const a: Action = { t: 'days', days: state.days.map(x => (x.id === day.id ? { ...x, date: today } : x.date === today ? { ...x, date: '' } : x)) };
+      if (!check(state, a)) { store.append(rev + 1, a); state = apply(state, a); rev++; }
+    }
+  } catch (e) {
+    console.error('record: could not make a practice copy', e);
+    return fail(res, 500, 'disk');
+  }
+  res.json(reply());
+  broadcast();
+});
+
+app.post('/api/files/trash', (req, res) => {
+  if (!store.trash(String(req.body?.file ?? ''))) return fail(res, 400, 'notPractice');
+  res.json({ files: store.list(lastName) } satisfies FilesReply);
 });
 
 /** A record from elsewhere (a backup copy), added to the list; it is not opened. */

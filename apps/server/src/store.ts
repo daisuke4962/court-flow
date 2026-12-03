@@ -4,11 +4,12 @@
 // Each line is written and flushed to the disk (fsync) before the change is confirmed to the page, so
 // a power cut loses at most the action that was being written, and a line cut short is skipped on
 // replay instead of stopping it.
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { SCHEMA, type Action, type FileInfo } from '@court-flow/shared';
 
-interface Header { t: 'record'; app: 'court-flow'; schema: number; startedAt: string }
+/** `practice`: this record is a practice copy of `of`, its clock starting at `start` (seconds from midnight). */
+interface Header { t: 'record'; app: 'court-flow'; schema: number; startedAt: string; practice?: { of: string; start: number } }
 interface Line { at: string; rev: number; a: Action }
 
 const NAME = /^tournament-(\d{8})-(\d{6})\.jsonl$/;
@@ -18,11 +19,15 @@ export class Store {
   file: string;
   /** The record ends in a line cut short (a crash mid-write): the next write starts on a new line. */
   private cutShort = false;
+  /** Set (by read) when the open record is a practice copy. */
+  practice: { of: string; start: number } | null = null;
+  private root: string;
 
   /** Which record was open, so a restart opens it again (not merely the newest, which may be one taken in). */
   private mark: string;
 
   constructor(dataDir: string) {
+    this.root = dataDir;
     this.dir = join(dataDir, 'tournaments');
     mkdirSync(this.dir, { recursive: true });
     this.mark = join(dataDir, 'current.txt');
@@ -99,12 +104,17 @@ export class Store {
     if (!existsSync(this.file)) return { actions, damaged, newer };
     const text = readFileSync(this.file, 'utf8');
     this.cutShort = text.length > 0 && !text.endsWith('\n');
+    this.practice = null;
     for (const raw of text.split('\n')) {
       if (!raw.trim()) continue;
       let v: unknown;
       try { v = JSON.parse(raw); } catch { damaged++; continue; }
       const o = v as Partial<Header & Line>;
-      if (o.t === 'record') { if ((o.schema ?? 0) > SCHEMA) newer = true; continue; }
+      if (o.t === 'record') {
+        if ((o.schema ?? 0) > SCHEMA) newer = true;
+        if (o.practice && typeof o.practice.of === 'string' && Number.isFinite(o.practice.start)) this.practice = o.practice;
+        continue;
+      }
       if (o.a && typeof o.a === 'object') actions.push(o.a as Action);
       else damaged++;
     }
@@ -126,6 +136,37 @@ export class Store {
     } finally {
       closeSync(fd);
     }
+  }
+
+  /**
+   * A practice copy of the open record (of the real one, if a practice copy is open), opened. Its clock
+   * starts at `start`. The real record is not touched.
+   */
+  startPractice(start: number): string {
+    const of = this.practice?.of ?? this.name;
+    const src = join(this.dir, of);
+    const lines = existsSync(src) ? readFileSync(src, 'utf8').split('\n').filter(raw => {
+      if (!raw.trim()) return false;
+      try { return (JSON.parse(raw) as Partial<Header>).t !== 'record'; } catch { return false; }
+    }) : [];
+    const { file, d } = this.freeName();
+    const header: Header = { t: 'record', app: 'court-flow', schema: SCHEMA, startedAt: d.toISOString(), practice: { of, start } };
+    const fd = openSync(file + '.tmp', 'w');
+    try { writeSync(fd, [JSON.stringify(header), ...lines].join('\n') + '\n'); fsyncSync(fd); } finally { closeSync(fd); }
+    renameSync(file + '.tmp', file);
+    this.file = file;
+    this.cutShort = false;
+    this.remember();
+    return basename(file);
+  }
+
+  /** Puts a practice copy aside (into trash/ beside the records), unless it is open. False if it is not one. */
+  trash(name: string): boolean {
+    if (!NAME.test(name) || !this.names().includes(name) || join(this.dir, name) === this.file || !headerOf(join(this.dir, name))?.practice) return false;
+    const bin = join(this.root, 'trash');
+    mkdirSync(bin, { recursive: true });
+    renameSync(join(this.dir, name), join(bin, name));
+    return true;
   }
 
   /** Starts a new file; the old one stays as it is. */
@@ -150,9 +191,24 @@ export class Store {
         name: nameOf(join(this.dir, f)),
         startedAt: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)} ${t.slice(0, 2)}:${t.slice(2, 4)}`,
         current: join(this.dir, f) === this.file,
+        practice: !!headerOf(join(this.dir, f))?.practice,
       };
     });
   }
+}
+
+/** A record's first line, read without the rest. */
+function headerOf(file: string): Partial<Header> | null {
+  try {
+    const fd = openSync(file, 'r');
+    try {
+      const buf = Buffer.alloc(1024);
+      const n = readSync(fd, buf, 0, buf.length, 0);
+      const first = buf.subarray(0, n).toString('utf8').split('\n')[0];
+      const h = JSON.parse(first) as Partial<Header>;
+      return h.t === 'record' ? h : null;
+    } finally { closeSync(fd); }
+  } catch { return null; }
 }
 
 /** The actions of another record, read only (never created or written). Null if there is no such record. */

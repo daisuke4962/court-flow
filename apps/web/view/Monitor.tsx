@@ -18,6 +18,7 @@ function Head({ t, d, title, offline }: { t: T; d: DayData; title: string; offli
       <b>{d.s.settings.name}</b>
       <span>{title}</span>
       <span className="spacer" />
+      {d.practice && <span className="mpractice">{t('practiceOn')}</span>}
       {offline && <span className="moff">{t('monOffline')}</span>}
       <span className="mclock">{clock(d.now)}</span>
     </header>

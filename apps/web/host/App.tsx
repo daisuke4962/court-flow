@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { useTournament } from '../src/api.ts';
+import { clock } from '@court-flow/shared';
+import { api, useTournament } from '../src/api.ts';
+import { nowSec, setPracticeOffset, useClock } from '../src/clock.ts';
 import { LANG_NAMES, useLang, type Key, type Lang } from '../src/i18n.ts';
 import { SettingsPage } from './Settings.tsx';
 import { Records } from './Records.tsx';
@@ -41,6 +43,16 @@ export function App() {
   }, [dirty]);
 
   const r = tour.reply;
+  const practice = r?.practice ?? null;
+  // Set while rendering, not after: the pages below (keyed by the record) start their clocks from it.
+  setPracticeOffset(practice?.offset ?? 0);
+  useClock(15000);
+  const now = nowSec();
+  const backToReal = async () => {
+    if (!practice || !confirm(t('practiceBackConfirm'))) return;
+    if (dirty && !confirm(t('unsaved'))) return;
+    try { setDirty(false); tour.set(await api.openFile(practice.of)); } catch { alert(t('diskFailed')); }
+  };
   const go = (p: Page) => {
     if (p !== page && dirty && !confirm(t('unsaved'))) return;
     setDirty(false);
@@ -53,13 +65,21 @@ export function App() {
         <b className="brand">{t('appTitle')}</b>
         <span className="tname">{r ? (r.state.settings.name || t('untitled')) : ''}</span>
         <span className="spacer" />
-        <BackupBadge t={t} b={backup} onClick={() => setRecords(true)} />
+        <BackupBadge t={t} b={backup} practice={!!practice} onClick={() => setRecords(true)} />
         <button className="btn sm" onClick={() => setRecords(true)}>{t('records')}</button>
         <select className="lang" value={lang} onChange={e => setLang(e.target.value as Lang)} aria-label={t('language')}>
           {(Object.keys(LANG_NAMES) as Lang[]).map(l => <option key={l} value={l}>{LANG_NAMES[l]}</option>)}
         </select>
         {r && <span className="muted small">{t('version', { v: r.app })}</span>}
       </header>
+      {practice && (
+        <div className="practicebar">
+          <b>{t('practiceOn')}</b>
+          <span>{t('practiceClock', { t: clock(now) })}</span>
+          <span className="spacer" />
+          <button className="btn sm" onClick={backToReal}>{t('practiceBack')}</button>
+        </div>
+      )}
       {tour.conn === 'offline' && <div className="banner err">{t('offline')}</div>}
       {r && r.skipped > 0 && <div className="banner warn">{t('skippedWarn', { n: r.skipped })}</div>}
       <div className="layout">
@@ -88,6 +108,8 @@ export function App() {
           t={t}
           backup={backup}
           setBackup={setBackup}
+          state={r?.state ?? null}
+          practice={!!practice}
           onClose={() => setRecords(false)}
           onSwitched={rep => {
             if (dirty && !confirm(t('unsaved'))) return false;

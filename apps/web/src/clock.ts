@@ -15,13 +15,24 @@ export const rehearsal = given !== null;
 
 /** Seconds the server's clock is ahead of this device's (staff devices set it from each reply). */
 let offset = 0;
+/** Clocks on the page, told when the offset moves (the first reply, a practice copy opened or left). */
+const listeners = new Set<() => void>();
+function setOffset(v: number) {
+  const moved = Math.abs(v - offset) > 1;
+  offset = v;
+  // After the current render: the host page sets it while rendering.
+  if (moved) queueMicrotask(() => { for (const f of listeners) f(); });
+}
 
 const localSec = () => { const d = new Date(); return d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds(); };
 
 /** Sets the clock by the server's time of day, so results from every device are stamped alike. */
 export function setServerNow(sec: number) {
-  if (Number.isFinite(sec)) offset = sec - localSec();
+  if (Number.isFinite(sec)) setOffset(sec - localSec());
 }
+
+/** On the organiser's PC: while a practice copy is open, its clock (seconds ahead of the real one). */
+export function setPracticeOffset(sec: number) { setOffset(sec); }
 
 /** Seconds from midnight, now. */
 export function nowSec(): number {
@@ -39,8 +50,10 @@ export function today(): string {
 export function useClock(stepMs = 30000): number {
   const [t, setT] = useState(nowSec);
   useEffect(() => {
-    const id = setInterval(() => setT(nowSec()), stepMs);
-    return () => clearInterval(id);
+    const tick = () => setT(nowSec());
+    const id = setInterval(tick, stepMs);
+    listeners.add(tick);
+    return () => { clearInterval(id); listeners.delete(tick); };
   }, [stepMs]);
   return t;
 }

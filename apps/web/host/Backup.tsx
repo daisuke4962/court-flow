@@ -22,9 +22,10 @@ export function useBackup(): [BackupReply | null, (b: BackupReply) => void] {
 }
 
 /** A small mark in the top bar: is the copy up to date? */
-export function BackupBadge({ t, b, onClick }: { t: T; b: BackupReply | null; onClick: () => void }) {
+export function BackupBadge({ t, b, practice, onClick }: { t: T; b: BackupReply | null; practice?: boolean; onClick: () => void }) {
   if (!b) return null;
-  const [cls, text] = b.state === 'off' ? ['idle', t('backupOff')]
+  const [cls, text] = practice && b.state !== 'off' ? ['idle', t('backupPractice')]
+    : b.state === 'off' ? ['idle', t('backupOff')]
     : b.state === 'error' ? ['bad', t('backupError')]
     : b.state === 'ok' && b.at ? ['', t('backupOk', { t: hhmm(b.at) })]
     : ['', t('backupPending')];

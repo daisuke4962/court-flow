@@ -44,6 +44,7 @@ export function Phone({ t, reply, now, offline, lang, setLang }: {
         </div>
       </header>
       {offline && <div className="banner err">{t('viewOffline')}</div>}
+      {reply.practice && <div className="practicebar"><b>{t('practiceOn')}</b><span>{t('practiceView')}</span></div>}
       <main className="pmain">
         {s.days.length > 1 && <p className="small muted">{t('viewDay', { n: s.days.indexOf(d.day) + 1, date: d.day.date })}</p>}
         {tab === 'find' ? <Find t={t} d={d} fc={fc} />

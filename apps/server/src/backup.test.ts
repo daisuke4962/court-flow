@@ -93,3 +93,40 @@ test('a record taken in keeps its name, is not taken twice, and never overwrites
     rmSync(b, { recursive: true, force: true });
   }
 });
+
+test('a practice copy holds the same actions, says it is practice, and leaves the real record alone', () => {
+  const data = temp();
+  try {
+    const s = new Store(data);
+    s.append(1, { t: 'settings', settings: { name: 'Real' } } as never);
+    const real = s.name;
+    const realBytes = readFileSync(s.file);
+    s.startPractice(9 * 3600);
+    assert.notEqual(s.name, real);
+    const r = s.read();
+    assert.deepEqual(s.practice, { of: real, start: 9 * 3600 });
+    assert.equal(r.actions.length, 1);
+    s.append(2, { t: 'settings', settings: { name: 'Practice' } } as never);
+    assert.ok(readFileSync(join(s.dir, real)).equals(realBytes));
+    // Practising again copies the real record, not the practice one.
+    const first = s.name;
+    s.startPractice(10 * 3600);
+    s.read();
+    assert.deepEqual(s.practice, { of: real, start: 10 * 3600 });
+    assert.equal(s.read().actions.length, 1);
+    // The list marks practice copies; a practice copy that is not open can be put away, the real one cannot.
+    const list = s.list(() => '');
+    assert.equal(list.find(f => f.file === real)?.practice, false);
+    assert.equal(list.find(f => f.file === first)?.practice, true);
+    assert.equal(s.trash(real), false);
+    assert.equal(s.trash(s.name), false);   // open
+    assert.equal(s.trash(first), true);
+    assert.ok(existsSync(join(data, 'trash', first)));
+    // Back to the real one: not practice.
+    s.open(real);
+    s.read();
+    assert.equal(s.practice, null);
+  } finally {
+    rmSync(data, { recursive: true, force: true });
+  }
+});

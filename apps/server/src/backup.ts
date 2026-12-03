@@ -26,6 +26,8 @@ export class Backup {
    * `config` keeps the chosen folder across restarts; `current` is the record being written now;
    * `own` is the records' own folder, which a backup must not be.
    */
+  /** When true, nothing is copied (a practice copy is open). */
+  skip: () => boolean = () => false;
   private config: string;
   private current: () => string;
   private own: string;
@@ -80,7 +82,7 @@ export class Backup {
 
   /** Copies the record now. */
   async run(): Promise<void> {
-    if (!this.dir) return;
+    if (!this.dir || this.skip()) return;
     if (this.running) { this.again = true; return; }
     this.running = true;
     const src = this.current();

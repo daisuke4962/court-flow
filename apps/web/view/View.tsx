@@ -17,6 +17,7 @@ const params = new URLSearchParams(location.search);
 export interface DayData {
   s: State;
   names: boolean;
+  practice: boolean;
   day: Day;
   live: boolean;
   now: number;
@@ -36,7 +37,7 @@ export function useDay(reply: PublicReply, now: number): DayData {
   const queues = useMemo(() => (tt ? courtQueues(s, tt, 100000) : null), [s, tt]);
   const es = useMemo(() => new Map(s.entries.map(e => [e.id, e])), [s.entries]);
   const athletes = useMemo(() => new Map(s.athletes.map(a => [a.id, a])), [s.athletes]);
-  return { s, names: reply.names, day, live, now, tt, queues, es, athletes };
+  return { s, names: reply.names, practice: !!reply.practice, day, live, now, tt, queues, es, athletes };
 }
 
 const seeded = () => { let x = 12345; return () => (x = (x * 16807) % 2147483647) / 2147483647; };

@@ -60,6 +60,7 @@ export function Staff() {
       {!KEY ? <div className="banner err">{t('staffNoKey')}</div>
         : tour.denied ? <div className="banner err">{t('staffDenied')}</div>
         : tour.conn === 'offline' && <div className="banner err">{t('offline')}</div>}
+      {r?.practice && <div className="practicebar"><b>{t('practiceOn')}</b><span>{t('practiceStaff')}</span></div>}
       {s && day && !tour.denied && (
         <main className="staffmain">
           {s.days.length > 1 && (
