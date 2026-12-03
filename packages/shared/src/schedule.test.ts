@@ -265,3 +265,22 @@ test('re-making after publishing keeps the published times better than planning 
   assert.ok(dKept.later + 600 * dKept.moved <= dFree.later + 600 * dFree.moved, JSON.stringify({ dKept, dFree }));
   assert.ok(dKept.moved <= 2, JSON.stringify(dKept));
 });
+
+test('a published final on the main court never moves earlier; finals are in the publication', () => {
+  let s = sample(8, 0, 10, 31, x => apply(x, { t: 'settings', settings: { ...x.settings, events: 'K', mainFinals: true, mainFinalsFrom: '13:00' } }));
+  s = published(s);
+  const times = s.published.d1.times;
+  const brackets = s.categories.filter(c => c.format === 'bracket' && times[c.id]).map(c => times[c.id]);
+  assert.ok(brackets.length > 3);
+  assert.ok(brackets.every(x => x.final && x.final.court === 0 && x.final.start >= 13 * 3600), JSON.stringify(brackets));
+  assert.ok(s.categories.filter(c => c.format === 'roundRobin' && times[c.id]).every(c => !times[c.id].final));
+  // Withdrawals make every category shorter; the finals still wait for their published times.
+  for (const e of s.entries.filter((_, i) => i % 3 === 0)) s = apply(s, { t: 'withdrawn', entryId: e.id, withdrawn: true });
+  const M = buildModel(s, 'd1');
+  const sch = decode(M, toOrders(M, s.plans.d1.courts));
+  assert.deepEqual(verify(M, sch), []);
+  M.divisions.forEach((d, i) => {
+    const f = M.divTasks[i].find(x => M.tasks[x].final && M.tasks[x].label.kind === 'bout');
+    if (f !== undefined && sch.start[f] >= 0 && times[d.catId]?.final) assert.ok(sch.start[f] >= times[d.catId].final!.start);
+  });
+});

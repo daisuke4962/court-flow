@@ -115,7 +115,7 @@ const ROW = 30, NAME_W = 330, COL_W = 54, TAIL = 24;
  * A bracket drawn as lines: names down the left, one column per round to the right. An entry facing a
  * bye runs straight on to the second round. `labels` names the winner's line (for a block's final).
  */
-function BracketSvg({ rows, title, maxH = 232 }: { rows: Row[]; title?: string; maxH?: number }) {
+function BracketSvg({ rows, title, maxH = 232, no }: { rows: Row[]; title?: string; maxH?: number; no?: (round: number, match: number) => string | undefined }) {
   const S = rows.length;
   const R = roundsOf(S);
   const width = NAME_W + R * COL_W + TAIL;
@@ -140,6 +140,8 @@ function BracketSvg({ rows, title, maxH = 232 }: { rows: Row[]; title?: string; 
         const mid = (a + b) / 2;
         lines.push(<line key={`v${r}-${m}`} x1={x0} y1={a} x2={x0} y2={b} />);
         lines.push(<line key={`h${r}-${m}`} x1={x0} y1={mid} x2={x1} y2={mid} />);
+        const label = no?.(r, m / 2 + 1);
+        if (label) lines.push(<text key={`bn${r}-${m}`} x={x0 + 3} y={mid - 4} className="bno">{label}</text>);
         next.push(mid);
       } else {
         const y = a ?? b;
@@ -162,7 +164,11 @@ function BracketSvg({ rows, title, maxH = 232 }: { rows: Row[]; title?: string; 
 const BLOCK = 32;
 const blockName = (i: number) => String.fromCharCode(65 + i);
 
-export function BracketSheets({ c, d, x }: { c: Category; d: Draw; x: SheetContext }) {
+/**
+ * A bracket on its pages. `nos` gives the bout numbers, keyed "round-match" (the bout's place in the
+ * whole bracket), and "third" for the third-place bout, when the day has a timetable.
+ */
+export function BracketSheets({ c, d, x, nos }: { c: Category; d: Draw; x: SheetContext; nos?: Map<string, string> }) {
   const { t } = x;
   const es = new Map((x.members.get(c.id) ?? []).map(e => [e.id, e]));
   const seeds = x.s.seeds[c.id] ?? [];
@@ -173,10 +179,13 @@ export function BracketSheets({ c, d, x }: { c: Category; d: Draw; x: SheetConte
     no++;
     return { no, seed: seeds.indexOf(e.id) + 1, name: entryName(e, x.athletes) + (e.withdrawn ? ` ${t('withdrawnShort')}` : ''), club: clubText(e, x.athletes), off: e.withdrawn };
   });
-  const foot = <p className="sheetfoot">{t(x.s.settings.thirdPlace ? 'thirdPlaceNote' : 'twoBronze')}</p>;
+  const third = nos?.get('third');
+  const foot = <p className="sheetfoot">{t(x.s.settings.thirdPlace ? 'thirdPlaceNote' : 'twoBronze')}{third && ` ${t('thirdBoutNo', { no: third })}`}{nos?.size ? ` ${t('boutNosNote')}` : ''}</p>;
+  const at = (round: number, match: number) => nos?.get(`${round}-${match}`);
   if (rows.length <= BLOCK) {
-    return <section className="sheet"><Head c={c} x={x} /><BracketSvg rows={rows} title={c.name} />{foot}</section>;
+    return <section className="sheet"><Head c={c} x={x} /><BracketSvg rows={rows} title={c.name} no={at} />{foot}</section>;
   }
+  const blockRounds = roundsOf(BLOCK);
   // A big bracket goes on several pages, one block of 32 each; the blocks' winners meet in a final block.
   const blocks = rows.length / BLOCK;
   return (
@@ -184,10 +193,12 @@ export function BracketSheets({ c, d, x }: { c: Category; d: Draw; x: SheetConte
       {Array.from({ length: blocks }, (_, b) => (
         <section key={b} className="sheet">
           <Head c={c} x={x} sub={t('blockN', { b: blockName(b), n: blocks })} />
-          <BracketSvg rows={rows.slice(b * BLOCK, (b + 1) * BLOCK)} title={`${c.name} ${blockName(b)}`} maxH={b === blocks - 1 ? 185 : 232} />
+          <BracketSvg rows={rows.slice(b * BLOCK, (b + 1) * BLOCK)} title={`${c.name} ${blockName(b)}`} maxH={b === blocks - 1 ? 185 : 232}
+            no={(r, m) => at(r, b * (BLOCK >> r) + m)} />
           {b === blocks - 1 ? <>
             <h2 className="finalhead">{t('finalBlock')}</h2>
-            <BracketSvg rows={Array.from({ length: blocks }, (_, i) => ({ no: null, seed: 0, name: t('blockWinner', { b: blockName(i) }), club: '', off: false }))} maxH={40} />
+            <BracketSvg rows={Array.from({ length: blocks }, (_, i) => ({ no: null, seed: 0, name: t('blockWinner', { b: blockName(i) }), club: '', off: false }))} maxH={40}
+              no={(r, m) => at(blockRounds + r, m)} />
             {foot}
           </> : <p className="sheetfoot">{t('blockGoesOn')}</p>}
         </section>

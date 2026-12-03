@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  buildModel, clock, decode, drift, publishTimes, quickPlan, toIds, toOrders,
+  boutNo, buildModel, clock, decode, drift, finalOf, numberBouts, publicationDiffers, publishTimes, quickPlan, toIds, toOrders,
   type Action, type CourtKind, type Plan, type StateReply,
 } from '@court-flow/shared';
 import type { Key, T } from '../src/i18n.ts';
@@ -78,8 +78,8 @@ export function SchedulePage({ t, reply, act }: { t: T; reply: StateReply; act: 
   const live = pub && !pub.off ? pub : null;
   const now = useMemo(() => (sch ? publishTimes(M, sch) : null), [M, sch]);
   const dr = live && sch ? drift(M, sch) : null;
-  const differs = !!live && !!now && (Object.keys(now).length !== Object.keys(live.times).length
-    || Object.entries(now).some(([id, x]) => { const p = live.times[id]; return !p || p.court !== x.court || p.start !== x.start || p.end !== x.end; }));
+  const differs = !!live && !!now && publicationDiffers(now, live.times);
+  const nos = useMemo(() => (sch ? numberBouts(M, sch).byTask : []), [M, sch]);
   const gone = live ? Object.keys(live.times).filter(id => !M.index.has(id) || !now?.[id]) : [];
   const added = live && now ? Object.keys(now).filter(id => !live.times[id]).length : 0;
   const publish = () => {
@@ -182,16 +182,24 @@ export function SchedulePage({ t, reply, act }: { t: T; reply: StateReply; act: 
                         : own.length ? t('schSpan', { s: clock(Math.min(...own.map(x => sch.start[x]))), e: clock(Math.max(...own.map(x => sch.end[x]))) })
                         : t('schFinalOnly')}
                       <span className="muted"> · {t('schBouts', { n: M.divTasks[d].length })}</span>
+                      {own.length > 0 && nos[own[0]] && (() => {
+                        const ns = own.map(x => nos[x]!).filter(Boolean).sort((a, b) => a.no - b.no);
+                        return <span className="muted"> · {ns.length > 1 ? t('schNos', { a: boutNo(ns[0]), b: boutNo(ns[ns.length - 1]) }) : boutNo(ns[0])}</span>;
+                      })()}
                       {dv.estimated && <span className="tag st-none">{t('schEstimated')}</span>}
                     </div>
                     {live && (() => {
                       const p = live.times[dv.catId];
                       if (!p) return <div className="small"><span className="tag">{t('pubNew')}</span></div>;
                       const late = sch.divStart[d] - p.start;
-                      if (p.court === c && late < 60) return null;
-                      return <div className="small warn-text">{t('pubWas', { c: p.court + 1, t: clock(p.start) })}{late >= 60 && ` · ${t('pubLater', { m: Math.round(late / 60) })}`}</div>;
+                      const f = finalOf(M, d);
+                      const fLate = p.final && f >= 0 && sch.start[f] >= 0 ? sch.start[f] - p.final.start : 0;
+                      return <>
+                        {(p.court !== c || late >= 60) && <div className="small warn-text">{t('pubWas', { c: p.court + 1, t: clock(p.start) })}{late >= 60 && ` · ${t('pubLater', { m: Math.round(late / 60) })}`}</div>}
+                        {p.final && fLate >= 60 && <div className="small warn-text">{t('pubWasFinal', { t: clock(p.final.start) })} · {t('pubLater', { m: Math.round(fLate / 60) })}</div>}
+                      </>;
                     })()}
-                    {fin.length > 0 && <div className="small muted">{t('schFinal', { t: clock(Math.min(...fin.map(x => sch.start[x]))), c: M.finalsCourt + 1 })}</div>}
+                    {fin.length > 0 && <div className="small muted">{t('schFinal', { t: clock(Math.min(...fin.map(x => sch.start[x]))), c: M.finalsCourt + 1 })}{nos[fin[0]] && ` · ${boutNo(nos[fin[0]]!)}`}</div>}
                     <div className="row cardbtns">
                       <button className="btn sm" title={t('moveUp')} disabled={!canSwap(shown[c][i - 1])} onClick={() => swap(shown[c][i - 1])}>↑</button>
                       <button className="btn sm" title={t('moveDown')} disabled={!canSwap(shown[c][i + 1])} onClick={() => swap(shown[c][i + 1])}>↓</button>

@@ -21,8 +21,11 @@ export interface Plan {
   how: 'hand' | 'auto';
 }
 
-/** One category in a published timetable: its court (from 0) and expected start and end, seconds from midnight. */
-export interface PublishedTime { court: number; start: number; end: number }
+/**
+ * One category in a published timetable: its court (from 0) and expected start and end, seconds from
+ * midnight, and for a bracket the time and court of its final.
+ */
+export interface PublishedTime { court: number; start: number; end: number; final?: { court: number; start: number } }
 
 /**
  * A day's timetable as it was published (a snapshot: later changes to the plan do not change it).
@@ -247,7 +250,9 @@ export function check(s: State, a: Action): Refusal | null {
       if (typeof a.at !== 'string' || !a.at || a.at.length > 40 || !a.times || typeof a.times !== 'object' || Array.isArray(a.times)) return invalid(['format']);
       const first = s.days[0]?.id;
       const ok = (x: PublishedTime) => !!x && Number.isInteger(x.court) && x.court >= 0 && x.court < day.courts
-        && Number.isFinite(x.start) && Number.isFinite(x.end) && x.start >= 0 && x.end >= x.start && x.end < 7 * 86400;
+        && Number.isFinite(x.start) && Number.isFinite(x.end) && x.start >= 0 && x.end >= x.start && x.end < 7 * 86400
+        && (x.final === undefined || (!!x.final && Number.isInteger(x.final.court) && x.final.court >= 0 && x.final.court < day.courts
+          && Number.isFinite(x.final.start) && x.final.start >= x.start && x.final.start <= x.end));
       for (const [id, x] of Object.entries(a.times)) {
         const c = s.categories.find(y => y.id === id);
         if (!c || (c.dayId || first) !== day.id) return invalid(['category']);

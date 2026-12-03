@@ -7,3 +7,4 @@ export * from './schedule.ts';
 export * from './import.ts';
 export * from './state.ts';
 export * from './protocol.ts';
+export * from './bouts.ts';

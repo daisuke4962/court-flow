@@ -32,6 +32,9 @@ export type BoutLabel =
   | { kind: 'rr'; round: number; a: number; b: number }
   | { kind: 'score'; n: number };
 
+/** Who comes into a bout from one side: an entry, the winner or loser of another bout, or not known yet. */
+export type Feed = { k: 'entry'; id: string } | { k: 'win'; task: number } | { k: 'lose'; task: number } | { k: 'tbd' };
+
 export interface Task {
   id: number;
   div: number;
@@ -46,6 +49,8 @@ export interface Task {
   /** A bracket's final or third-place bout: goes to the main court when finals are held together. */
   final: boolean;
   label: BoutLabel;
+  /** The two sides of a bout, upper (blue) first; empty for a poomsae group. */
+  feeds: Feed[];
 }
 
 export interface Division {
@@ -85,6 +90,8 @@ export interface Model {
   /** Each division's published start and court, or -1 (not published, or no publication). */
   pubStart: number[];
   pubCourt: number[];
+  /** Each division's published final time, or -1. A final on the main court never starts before it. */
+  pubFinal: number[];
   // derived
   divTasks: number[][];
   succ: [number, number][][];
@@ -132,12 +139,12 @@ export function buildModel(s: State, dayId: string): Model {
     const push = (t: Omit<Task, 'id' | 'div' | 'kind'>) => { tasks.push({ ...t, id: tasks.length, div, kind: c.event }); return tasks.length - 1; };
 
     if (c.format === 'score') {
-      push({ round: 1, dur: n * per, deps: [], entries: [], final: false, label: { kind: 'score', n } });
+      push({ round: 1, dur: n * per, deps: [], entries: [], final: false, label: { kind: 'score', n }, feeds: [] });
     } else if (c.format === 'roundRobin') {
       const order = draw ? draw.slots.filter((x): x is string => !!x && ids.includes(x)) : ids;
       const list = order.length >= 2 ? order : ids;
       roundRobinRounds(list.length).forEach((round, r) => round.forEach(([a, b]) =>
-        push({ round: r + 1, dur, deps: [], entries: [list[a], list[b]], final: false, label: { kind: 'rr', round: r + 1, a: a + 1, b: b + 1 } })));
+        push({ round: r + 1, dur, deps: [], entries: [list[a], list[b]], final: false, label: { kind: 'rr', round: r + 1, a: a + 1, b: b + 1 }, feeds: [{ k: 'entry', id: list[a] }, { k: 'entry', id: list[b] }] })));
     } else {
       // A bracket: who is in round one comes from the draw, or (before the draw) from the seeding ranks.
       const size = draw?.format === 'bracket' ? draw.slots.length : bracketSize(n);
@@ -145,8 +152,11 @@ export function buildModel(s: State, dayId: string): Model {
       const inDraw = (x: string | null) => x !== null && ids.includes(x);
       const ranks = seedOrder(size);
       const R = roundsOf(size);
-      let level: { task: number | null; present: boolean }[] = Array.from({ length: size }, (_, i) =>
-        ({ task: null, present: draw?.format === 'bracket' ? inDraw(draw.slots[i]) : ranks[i] <= n }));
+      let level: { task: number | null; present: boolean; entry: string | null }[] = Array.from({ length: size }, (_, i) => {
+        const slot = draw?.format === 'bracket' ? draw.slots[i] : null;
+        return { task: null, present: draw?.format === 'bracket' ? inDraw(slot) : ranks[i] <= n, entry: slot !== null && inDraw(slot) ? slot : null };
+      });
+      const feed = (x: (typeof level)[number]): Feed => (x.task !== null ? { k: 'win', task: x.task } : x.entry ? { k: 'entry', id: x.entry } : { k: 'tbd' });
       const levels = [level];
       for (let r = 1; r <= R; r++) {
         const next: typeof level = [];
@@ -154,8 +164,8 @@ export function buildModel(s: State, dayId: string): Model {
           const a = level[m], b = level[m + 1];
           if (a.present && b.present) {
             const deps = [a.task, b.task].filter((x): x is number => x !== null).map(x => [x, rest] as [number, number]);
-            const t = push({ round: r, dur, deps, entries: [], final: r === R, label: { kind: 'bout', round: r, rounds: R, match: m / 2 + 1 } });
-            next.push({ task: t, present: true });
+            const t = push({ round: r, dur, deps, entries: [], final: r === R, label: { kind: 'bout', round: r, rounds: R, match: m / 2 + 1 }, feeds: [feed(a), feed(b)] });
+            next.push({ task: t, present: true, entry: null });
           } else next.push(a.present ? a : b);
         }
         level = next;
@@ -165,7 +175,7 @@ export function buildModel(s: State, dayId: string): Model {
       if (set.thirdPlace && R >= 2) {
         const semis = levels[R - 1].map(x => x.task);
         if (semis.every(x => x !== null && tasks[x].round === R - 1)) {
-          push({ round: R - 0.5, dur, deps: semis.map(x => [x!, rest]), entries: [], final: true, label: { kind: 'third' } });
+          push({ round: R - 0.5, dur, deps: semis.map(x => [x!, rest]), entries: [], final: true, label: { kind: 'third' }, feeds: semis.map(x => ({ k: 'lose', task: x! }) as Feed) });
         }
       }
     }
@@ -199,12 +209,13 @@ export function buildModel(s: State, dayId: string): Model {
   const live = pub && !pub.off ? pub.times : {};
   const pubStart = divisions.map(d => live[d.catId]?.start ?? -1);
   const pubCourt = divisions.map(d => live[d.catId]?.court ?? -1);
+  const pubFinal = divisions.map(d => live[d.catId]?.final?.start ?? -1);
   const detach = tasks.map(t => finalsFrom !== null && t.final && courts[finalsCourt].includes(t.kind) && (t.kind === 'K' || order === 'parallel'));
   return {
     dayId: day.id, courts, tasks, divisions, idle,
     start: minutesOf(day.start) * 60, endTarget: day.endTarget ? minutesOf(day.endTarget) * 60 : null,
     rest, cross: set.crossMin * 60, sw: set.switchMin * 60, cap: set.cap,
-    order, lunch, finalsFrom, finalsCourt, detach, pubStart, pubCourt,
+    order, lunch, finalsFrom, finalsCourt, detach, pubStart, pubCourt, pubFinal,
     divTasks, succ, conflicts: conf.map(x => [...x]), eligible, index: new Map(divisions.map((d, i) => [d.catId, i])),
   };
 }
@@ -267,6 +278,7 @@ export function decode(M: Model, orders: number[][]): Schedule {
   function earliest(t: Task, c: number, base: number): number {
     let s = Math.max(base, readyAt[t.id]);
     if (!opened[t.div]) s = Math.max(s, M.pubStart[t.div]);   // not before the published time
+    if (detached(t) && t.label.kind === 'bout') s = Math.max(s, M.pubFinal[t.div]);   // nor a main-court final
     if (detached(t) && M.finalsFrom !== null) s = Math.max(s, M.finalsFrom);
     if (t.kind === 'K') {
       if (order === 'poomsaeFirst') { if (pLeft > 0) return INF; if (pEnd >= 0) s = Math.max(s, pEnd + sw); }
@@ -341,14 +353,19 @@ export function decode(M: Model, orders: number[][]): Schedule {
 export const LATE_WEIGHT = 0.5;
 export const MOVE_COST = 600;
 
-/** How far a schedule has moved from the published times. */
+/** The final of a division (not the third-place bout), or -1. */
+export const finalOf = (M: Model, d: number) => M.divTasks[d].find(i => M.tasks[i].final && M.tasks[i].label.kind === 'bout') ?? -1;
+
+/** How far a schedule has moved from the published times (starts, courts, and finals). */
 export function drift(M: Model, sch: Schedule) {
   let later = 0, moved = 0, changed = 0, maxLate = 0;
   M.divisions.forEach((_, d) => {
     if (M.pubStart[d] < 0 || sch.divStart[d] < 0) return;
-    const late = Math.max(0, sch.divStart[d] - M.pubStart[d]);
+    let late = Math.max(0, sch.divStart[d] - M.pubStart[d]);
+    const f = finalOf(M, d);
+    const fLate = M.pubFinal[d] >= 0 && f >= 0 && sch.start[f] >= 0 ? Math.max(0, sch.start[f] - M.pubFinal[d]) : 0;
     const mv = sch.courtOf[d] !== M.pubCourt[d];
-    later += late; maxLate = Math.max(maxLate, late);
+    later += late + fLate; late = Math.max(late, fLate); maxLate = Math.max(maxLate, late);
     if (mv) moved++;
     if (mv || late >= 60) changed++;
   });
@@ -487,9 +504,22 @@ export function anneal(M: Model, init: number[][], budgetMs: number, rand: () =>
 export function publishTimes(M: Model, sch: Schedule): Record<string, PublishedTime> {
   const out: Record<string, PublishedTime> = {};
   M.divisions.forEach((dv, d) => {
-    if (sch.divStart[d] >= 0) out[dv.catId] = { court: sch.courtOf[d], start: sch.divStart[d], end: sch.divEnd[d] };
+    if (sch.divStart[d] < 0) return;
+    const f = finalOf(M, d);
+    out[dv.catId] = { court: sch.courtOf[d], start: sch.divStart[d], end: sch.divEnd[d], ...(f >= 0 && sch.start[f] >= 0 ? { final: { court: sch.court[f], start: sch.start[f] } } : {}) };
   });
   return out;
+}
+
+/** Whether times worked out now differ from published ones (a category, court, start, end or final). */
+export function publicationDiffers(now: Record<string, PublishedTime>, pub: Record<string, PublishedTime>): boolean {
+  const ks = Object.keys(now);
+  if (ks.length !== Object.keys(pub).length) return true;
+  return ks.some(id => {
+    const a = now[id], b = pub[id];
+    return !b || a.court !== b.court || a.start !== b.start || a.end !== b.end
+      || (a.final?.court ?? -1) !== (b.final?.court ?? -1) || (a.final?.start ?? -1) !== (b.final?.start ?? -1);
+  });
 }
 
 /** Plan by category ids (what the record keeps) to plan by division index, for one model. */

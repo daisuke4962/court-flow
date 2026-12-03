@@ -224,6 +224,7 @@ button.bslot:hover{background:#f6f9ff}
   .sheet{width:auto;min-height:0;box-shadow:none;padding:0;break-after:page;page-break-after:always}
   .sheet.flow{break-after:auto;page-break-after:auto;margin-bottom:8mm}
   .perpage .sheet.flow{break-after:page;page-break-after:always;margin-bottom:0}
+  .sheet.flow.courtpage{break-after:page;page-break-after:always;margin-bottom:0}
   .sheet:last-child{break-after:auto;page-break-after:auto}
 }
 /* timetable */
@@ -238,3 +239,7 @@ button.bslot:hover{background:#f6f9ff}
 .cardbtns .btn.sm{padding:0 8px}
 .cardbtns .field.narrow{width:auto;height:30px;font-size:13px;padding:0 6px}
 .pubbox{gap:6px}
+.bsvg text.bno{font-size:10px;fill:#000;font-weight:700}
+.ptable .nowrap,.nowrap{white-space:nowrap}
+.courtblock{break-inside:auto}
+.courtblock .finalhead{margin-top:2mm}

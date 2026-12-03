@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react';
-import { ageBaseDate, type Action, type Category, type Entry, type EventKind, type StateReply } from '@court-flow/shared';
+import { ageBaseDate, boutNo, dayTimetable, type Action, type Category, type Entry, type EventKind, type StateReply } from '@court-flow/shared';
 import type { Key, T } from '../src/i18n.ts';
 import { Seg } from './CategoryDialog.tsx';
 import { categoriesCsv, download, drawsCsv, entriesCsv } from './exports.ts';
 import { BracketSheets, EntryListSheet, RoundRobinSheet, ScoreOrderSheet, type SheetContext } from './Sheets.tsx';
+import { BoutOrderSheets, ClubSheets, CourtTimesSheet } from './TimeSheets.tsx';
 
-type What = 'list' | 'draw';
+type What = 'list' | 'draw' | 'times' | 'order' | 'clubs';
+const HASHES: What[] = ['list', 'times', 'order', 'clubs'];
 
 /** Chooses what to print, shows it as pages, and prints it (the print dialog can also save a PDF). */
 export function PrintPage({ t, reply }: { t: T; reply: StateReply; act: (...a: Action[]) => Promise<void> }) {
   const s = reply.state;
-  const [what, setWhat] = useState<What>(location.hash === '#print-list' ? 'list' : 'draw');
+  const [what, setWhat] = useState<What>(() => HASHES.find(h => location.hash === `#print-${h}`) ?? 'draw');
   const [event, setEvent] = useState<'all' | EventKind>('all');
   const [day, setDay] = useState<string>('all');
   const [off, setOff] = useState<Set<string>>(new Set());
@@ -24,6 +26,22 @@ export function PrintPage({ t, reply }: { t: T; reply: StateReply; act: (...a: A
     return { t, s, athletes: new Map(s.athletes.map(a => [a.id, a])), members, on: ageBaseDate(s.settings, s.days, today) };
   }, [t, s]);
 
+  // Each day's timetable (with bout numbers), for the timetable sheets and the numbers on brackets.
+  const tts = useMemo(() => s.days.map((d, i) => ({ day: d, n: i + 1, tt: dayTimetable(s, d.id) })), [s]);
+  const nos = useMemo(() => {
+    const m = new Map<string, Map<string, string>>();
+    for (const { tt } of tts) for (const b of tt?.bouts ?? []) {
+      const key = b.label.kind === 'bout' ? `${b.label.round}-${b.label.match}` : b.label.kind === 'third' ? 'third' : null;
+      if (!key) continue;
+      if (!m.has(b.catId)) m.set(b.catId, new Map());
+      m.get(b.catId)!.set(key, boutNo(b));
+    }
+    return m;
+  }, [tts]);
+  const timetable = what === 'times' || what === 'order' || what === 'clubs';
+  const daysIn = tts.filter(x => day === 'all' || x.day.id === day);
+  const planned = daysIn.filter((x): x is typeof x & { tt: NonNullable<typeof x.tt> } => !!x.tt);
+  const unplanned = daysIn.filter(x => !x.tt);
   const dayOf = (c: Category) => c.dayId || s.days[0]?.id;
   const shown = s.categories.filter(c => (event === 'all' || c.event === event) && (day === 'all' || dayOf(c) === day));
   const chosen = shown.filter(c => !off.has(c.id));
@@ -40,20 +58,21 @@ export function PrintPage({ t, reply }: { t: T; reply: StateReply; act: (...a: A
     <div className="printpage">
       <div className="noprint printctl">
         <div className="row">
-          <Seg value={what} onChange={setWhat} options={[['draw', t('printDraws')], ['list', t('printLists')]]} />
-          <Seg value={event} onChange={setEvent} options={[['all', t('allEvents')], ['K', t('catK')], ['P', t('catP')]]} />
+          <Seg value={what} onChange={setWhat} options={[['draw', t('printDraws')], ['list', t('printLists')], ['times', t('printTimes')], ['order', t('printOrder')], ['clubs', t('printClubs')]]} />
+          {!timetable && <Seg value={event} onChange={setEvent} options={[['all', t('allEvents')], ['K', t('catK')], ['P', t('catP')]]} />}
           {s.days.length > 1 && (
             <select className="field narrow" value={day} onChange={e => setDay(e.target.value)}>
               <option value="all">{t('allDays')}</option>
               {s.days.map((d, i) => <option key={d.id} value={d.id}>{t('day', { n: i + 1 })}</option>)}
             </select>
           )}
-          {what === 'list' && <label className="check"><input type="checkbox" checked={pagePer} onChange={e => setPagePer(e.target.checked)} /> {t('onePerPage')}</label>}
+          {(what === 'list' || what === 'clubs') && <label className="check"><input type="checkbox" checked={pagePer} onChange={e => setPagePer(e.target.checked)} /> {t(what === 'clubs' ? 'onePerClub' : 'onePerPage')}</label>}
           <span className="spacer" />
-          <button className="btn primary" disabled={!chosen.length} onClick={() => window.print()}>{t('doPrint')}</button>
+          <button className="btn primary" disabled={timetable ? !planned.length : !chosen.length} onClick={() => window.print()}>{t('doPrint')}</button>
         </div>
-        <p className="help">{t('printHelp')}</p>
-        <details className="catpick">
+        <p className="help">{t(timetable ? 'printTimesHelp' : 'printHelp')}</p>
+        {timetable && unplanned.length > 0 && <p className="warn-text small">{t('noPlanDays', { days: unplanned.map(x => t('day', { n: x.n })).join('、') })}</p>}
+        {!timetable && <details className="catpick">
           <summary>{t('chooseCats', { n: chosen.length, m: shown.length })}</summary>
           <div className="row">
             <button className="btn sm" onClick={() => setOff(new Set())}>{t('selectAll')}</button>
@@ -62,9 +81,9 @@ export function PrintPage({ t, reply }: { t: T; reply: StateReply; act: (...a: A
           <div className="catchecks">
             {shown.map(c => <label key={c.id} className="check"><input type="checkbox" checked={!off.has(c.id)} onChange={() => toggle(c.id)} /> {c.name}</label>)}
           </div>
-        </details>
-        {notDrawn.length > 0 && <p className="warn-text small">{t('notDrawnSkipped', { names: notDrawn.map(c => c.name).join('、') })}</p>}
-        {drafts.length > 0 && <p className="muted small">{t('draftsPrinted', { n: drafts.length })}</p>}
+        </details>}
+        {!timetable && notDrawn.length > 0 && <p className="warn-text small">{t('notDrawnSkipped', { names: notDrawn.map(c => c.name).join('、') })}</p>}
+        {!timetable && drafts.length > 0 && <p className="muted small">{t('draftsPrinted', { n: drafts.length })}</p>}
         <div className="row exportrow">
           <b>{t('exportCsv')}</b>
           <button className="btn sm" onClick={() => save('entries')}>{t('csvEntries')}</button>
@@ -75,12 +94,16 @@ export function PrintPage({ t, reply }: { t: T; reply: StateReply; act: (...a: A
       </div>
 
       <div className={`printroot${pagePer ? ' perpage' : ''}`}>
-        {!chosen.length && <p className="muted noprint">{t('nothingToPrint')}</p>}
+        {!timetable && !chosen.length && <p className="muted noprint">{t('nothingToPrint')}</p>}
+        {timetable && !planned.length && <p className="muted noprint">{t('nothingToPrintTimes')}</p>}
+        {what === 'times' && planned.map(({ day, n, tt }) => <CourtTimesSheet key={day.id} x={x} day={day} n={n} tt={tt} />)}
+        {what === 'order' && planned.map(({ day, n, tt }) => <BoutOrderSheets key={day.id} x={x} day={day} n={n} tt={tt} />)}
+        {what === 'clubs' && planned.length > 0 && <ClubSheets x={x} days={planned} />}
         {what === 'list' && chosen.map(c => <EntryListSheet key={c.id} c={c} x={x} />)}
         {what === 'draw' && chosen.map(c => {
           const d = s.draws[c.id];
           if (!d) return null;
-          if (d.format === 'bracket') return <BracketSheets key={c.id} c={c} d={d} x={x} />;
+          if (d.format === 'bracket') return <BracketSheets key={c.id} c={c} d={d} x={x} nos={nos.get(c.id)} />;
           if (d.format === 'roundRobin') return <RoundRobinSheet key={c.id} c={c} d={d} x={x} />;
           return <ScoreOrderSheet key={c.id} c={c} d={d} x={x} />;
         })}
