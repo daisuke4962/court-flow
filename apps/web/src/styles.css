@@ -109,6 +109,9 @@ h2{font-size:18px;margin:0}
 .off{color:var(--muted);text-decoration:line-through}
 .tag.off{color:var(--muted);background:var(--soft)}
 .tag.idle{color:var(--muted);background:var(--soft)}
+.bbadge{font:inherit;font-size:12px;font-weight:700;border:0;border-radius:6px;padding:4px 9px;cursor:pointer;background:#1f6f43;color:#fff;white-space:nowrap}
+.bbadge.idle{background:#4a5568;color:#e2e8f0}
+.bbadge.bad{background:#c53030;color:#fff}
 .tag + .tag,.off + .tag{margin-left:4px}
 .h2gap{margin-top:12px}
 .grouplist,.problems,.picklist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}

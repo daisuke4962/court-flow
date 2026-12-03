@@ -16,6 +16,9 @@
 //   GET  /api/devices              -> DevicesReply      POST /api/devices/newKey -> DevicesReply
 //   GET  /api/devices/qr?text=     -> an SVG QR code
 //   GET  /api/tunnel               -> TunnelReply       POST /api/tunnel { on } -> TunnelReply
+//   GET  /api/backup               -> BackupReply       POST /api/backup { dir } -> BackupReply   POST /api/backup/now
+//   GET  /api/backup/drives        -> { drives: BackupDrive[] }
+//   POST /api/files/import?name=   (a record's bytes)  -> ImportRecordReply
 //
 // View-only pages (monitors, phones; from this PC, the venue's network or the outside link):
 //   GET  /api/public/state?rev=&file=  -> PublicReply, or 204 while the tournament has not changed
@@ -38,7 +41,8 @@ export interface ActRequest {
   action: Action;
 }
 
-export type ErrorCode = 'stale' | 'invalid' | 'unknown' | 'localOnly' | 'notFound' | 'badRequest' | 'disk' | 'sheet' | 'forbidden' | 'hqOnly';
+export type ErrorCode = 'stale' | 'invalid' | 'unknown' | 'localOnly' | 'notFound' | 'badRequest' | 'disk' | 'sheet' | 'forbidden' | 'hqOnly'
+  | 'backupBad' | 'backupOwn' | 'backupUnwritable' | 'notRecord';
 
 /** The state for a staff device, with the server's time of day (seconds from midnight) to set its clock by. */
 export interface StaffReply extends StateReply { now: number }
@@ -82,3 +86,14 @@ export interface PublicReply { app: string; file: string; rev: number; now: numb
 export type TunnelState = 'off' | 'starting' | 'up' | 'error';
 /** The link from outside the venue. error: 'missing' (no cloudflared) | 'spawn' | 'exited' | 'timeout'. */
 export interface TunnelReply { state: TunnelState; url: string | null; error: string | null }
+
+/**
+ * The second copy of the record. off: no folder chosen; pending: a change waits to be copied; ok: the
+ * copy holds every change; error: the last copy failed (stick pulled out, full) and is tried again.
+ */
+export interface BackupReply { dir: string; state: 'off' | 'pending' | 'ok' | 'error'; at: string | null; file: string | null; error: string | null }
+/** The folder made on the chosen drive. */
+export const BACKUP_FOLDER_NAME = 'CourtFlow-backup';
+export interface BackupDrive { root: string; free: number; total: number; system: boolean }
+/** A record taken in from a backup: saved under its own name, or a new one when that name is taken by a different record. */
+export interface ImportRecordReply { file: string; renamed: boolean; same: boolean }

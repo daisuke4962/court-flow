@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
-import type { FileInfo, StateReply } from '@court-flow/shared';
+import type { BackupReply, FileInfo, StateReply } from '@court-flow/shared';
 import { api } from '../src/api.ts';
 import type { T } from '../src/i18n.ts';
+import { BackupSection, RestoreSection } from './Backup.tsx';
 
-/** The list of tournament records: start a new one, or open an earlier one. */
-export function Records({ t, onClose, onSwitched }: {
+/** The list of tournament records: start a new one, or open an earlier one; the backup and taking a copy back in. */
+export function Records({ t, onClose, onSwitched, backup, setBackup }: {
   t: T;
+  backup: BackupReply | null;
+  setBackup: (b: BackupReply) => void;
   onClose: () => void;
   /** Called before the switch is shown; returning false keeps the current one (unsaved edits). */
   onSwitched: (r: StateReply) => boolean;
@@ -14,7 +17,8 @@ export function Records({ t, onClose, onSwitched }: {
   const [keep, setKeep] = useState(true);
   const [err, setErr] = useState('');
 
-  useEffect(() => { api.files().then(r => setFiles(r.files), () => setErr(t('diskFailed'))); }, [t]);
+  const list = () => api.files().then(r => setFiles(r.files), () => setErr(t('diskFailed')));
+  useEffect(() => { list(); }, [t]);
 
   const run = async (f: () => Promise<StateReply>) => {
     setErr('');
@@ -44,6 +48,8 @@ export function Records({ t, onClose, onSwitched }: {
             </li>
           ))}
         </ul>
+        <BackupSection t={t} b={backup} setB={setBackup} />
+        <RestoreSection t={t} onAdded={list} />
         <div className="row end"><button className="btn" onClick={onClose}>{t('close')}</button></div>
       </div>
     </div>

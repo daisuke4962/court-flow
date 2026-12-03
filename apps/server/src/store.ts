@@ -4,7 +4,7 @@
 // Each line is written and flushed to the disk (fsync) before the change is confirmed to the page, so
 // a power cut loses at most the action that was being written, and a line cut short is skipped on
 // replay instead of stopping it.
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { SCHEMA, type Action, type FileInfo } from '@court-flow/shared';
 
@@ -19,10 +19,21 @@ export class Store {
   /** The record ends in a line cut short (a crash mid-write): the next write starts on a new line. */
   private cutShort = false;
 
+  /** Which record was open, so a restart opens it again (not merely the newest, which may be one taken in). */
+  private mark: string;
+
   constructor(dataDir: string) {
     this.dir = join(dataDir, 'tournaments');
     mkdirSync(this.dir, { recursive: true });
-    this.file = this.latest() ?? this.fresh();
+    this.mark = join(dataDir, 'current.txt');
+    let open = '';
+    try { open = readFileSync(this.mark, 'utf8').trim(); } catch { /* none yet */ }
+    this.file = NAME.test(open) && existsSync(join(this.dir, open)) ? join(this.dir, open) : this.latest() ?? this.fresh();
+    this.remember();
+  }
+
+  private remember() {
+    try { writeFileSync(this.mark, basename(this.file)); } catch (e) { console.error('record: could not note the open one', e); }
   }
 
   get name() { return basename(this.file); }
@@ -37,18 +48,47 @@ export class Store {
     return files.length ? join(this.dir, files[files.length - 1]) : null;
   }
 
-  /** A new, empty record (just its header). */
-  private fresh(): string {
+  /** A file name for a record started now, not yet taken. */
+  private freeName(): { file: string; d: Date } {
     const p = (n: number) => String(n).padStart(2, '0');
     for (let t = Date.now(); ; t += 1000) {
       const d = new Date(t);
       const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
       const file = join(this.dir, `tournament-${stamp}.jsonl`);
-      if (existsSync(file)) continue;
-      const header: Header = { t: 'record', app: 'court-flow', schema: SCHEMA, startedAt: d.toISOString() };
-      this.write(file, JSON.stringify(header));
-      return file;
+      if (!existsSync(file)) return { file, d };
     }
+  }
+
+  /** A new, empty record (just its header). */
+  private fresh(): string {
+    const { file, d } = this.freeName();
+    const header: Header = { t: 'record', app: 'court-flow', schema: SCHEMA, startedAt: d.toISOString() };
+    this.write(file, JSON.stringify(header));
+    return file;
+  }
+
+  /**
+   * Takes in a record from elsewhere (a backup copy). It keeps its name unless a different record has
+   * it; then it gets a new one, so nothing here is overwritten. Null if the bytes are not a record.
+   */
+  importRecord(name: string, bytes: Buffer): { file: string; renamed: boolean; same: boolean } | null {
+    const text = bytes.toString('utf8');
+    const first = text.split('\n').find(l => l.trim());
+    try {
+      const h = JSON.parse(first ?? '') as Partial<Header>;
+      if (h.t !== 'record' || h.app !== 'court-flow') return null;
+    } catch { return null; }
+    let file = NAME.test(name) ? join(this.dir, name) : '';
+    if (file && existsSync(file)) {
+      if (readFileSync(file).equals(bytes)) return { file: name, renamed: false, same: true };
+      file = '';
+    }
+    const renamed = !file;
+    if (!file) file = this.freeName().file;
+    const fd = openSync(file + '.tmp', 'w');
+    try { writeSync(fd, bytes); fsyncSync(fd); } finally { closeSync(fd); }
+    renameSync(file + '.tmp', file);
+    return { file: basename(file), renamed, same: false };
   }
 
   /** The actions written so far, in order. A damaged line is skipped and counted. */
@@ -89,13 +129,14 @@ export class Store {
   }
 
   /** Starts a new file; the old one stays as it is. */
-  startNew() { this.file = this.fresh(); this.cutShort = false; }
+  startNew() { this.file = this.fresh(); this.cutShort = false; this.remember(); }
 
   /** Opens an existing record by its file name. False if there is no such record. */
   open(name: string): boolean {
     if (!NAME.test(name) || !this.names().includes(name)) return false;
     this.file = join(this.dir, name);
     this.cutShort = false;   // read() finds out again
+    this.remember();
     return true;
   }
 

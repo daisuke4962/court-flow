@@ -3,6 +3,7 @@ import { useTournament } from '../src/api.ts';
 import { LANG_NAMES, useLang, type Key, type Lang } from '../src/i18n.ts';
 import { SettingsPage } from './Settings.tsx';
 import { Records } from './Records.tsx';
+import { BackupBadge, useBackup } from './Backup.tsx';
 import { EntriesPage } from './Entries.tsx';
 import { CategoriesPage } from './Categories.tsx';
 import { DrawPage } from './Draw.tsx';
@@ -28,6 +29,7 @@ export function App() {
   const tour = useTournament();
   const [page, setPage] = useState<Page>(() => PAGES.find(p => location.hash.split('-')[0] === `#${p.id}`)?.id ?? 'settings');
   const [records, setRecords] = useState(false);
+  const [backup, setBackup] = useBackup();
   // A page with unsaved edits says so here, so the app can warn before they are lost.
   const [dirty, setDirty] = useState(false);
 
@@ -51,6 +53,7 @@ export function App() {
         <b className="brand">{t('appTitle')}</b>
         <span className="tname">{r ? (r.state.settings.name || t('untitled')) : ''}</span>
         <span className="spacer" />
+        <BackupBadge t={t} b={backup} onClick={() => setRecords(true)} />
         <button className="btn sm" onClick={() => setRecords(true)}>{t('records')}</button>
         <select className="lang" value={lang} onChange={e => setLang(e.target.value as Lang)} aria-label={t('language')}>
           {(Object.keys(LANG_NAMES) as Lang[]).map(l => <option key={l} value={l}>{LANG_NAMES[l]}</option>)}
@@ -83,6 +86,8 @@ export function App() {
       {records && (
         <Records
           t={t}
+          backup={backup}
+          setBackup={setBackup}
           onClose={() => setRecords(false)}
           onSwitched={rep => {
             if (dirty && !confirm(t('unsaved'))) return false;

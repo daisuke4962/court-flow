@@ -14,9 +14,10 @@ import { fileURLToPath } from 'node:url';
 import {
   apply, check, FIELDS, initialState, publicState, replay, STAFF_ACTIONS,
   type Action, type ActRequest, type DevicesReply, type PublicReply, type StaffActRequest, type StaffReply, type TunnelReply, type CategoriesReply, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
-  type SheetsReply, type State, type StateReply,
+  type SheetsReply, type State, type StateReply, type ImportRecordReply,
 } from '@court-flow/shared';
 import { Store, lastName, readOther } from './store.ts';
+import { Backup, drives } from './backup.ts';
 import { readSheets, SheetReadError } from './sheet.ts';
 import { detectPrimaryIPv4, isLoopback, lanCandidates } from './net.ts';
 import { Tunnel, viaTunnel } from './tunnel.ts';
@@ -40,6 +41,7 @@ process.on('uncaughtException', e => console.error('uncaught:', e));
 process.on('unhandledRejection', e => console.error('unhandled rejection:', e));
 
 const store = new Store(DATA_DIR);
+const backup = new Backup(join(DATA_DIR, 'backup.json'), () => store.file, store.dir);
 let state: State = initialState();
 let rev = 0;
 let skipped = 0;
@@ -55,6 +57,8 @@ function load() {
   console.log(`record: ${store.name}, ${rev} action(s)`);
 }
 load();
+// A copy on start too: the folder may have been away (the stick out) when the app was last closed.
+backup.changed();
 
 const reply = (): StateReply => ({ app: APP_VERSION, file: store.name, rev, skipped, state });
 
@@ -121,6 +125,7 @@ function commit(res: Response, action: Action): boolean {
   }
   state = apply(state, action);
   rev++;
+  backup.changed();
   return true;
 }
 
@@ -248,6 +253,7 @@ app.post('/api/files/new', (req, res) => {
     console.error('record: could not start a new one', e);
     return fail(res, 500, 'disk');
   }
+  backup.changed();
   res.json(reply());
   broadcast();
 });
@@ -265,9 +271,36 @@ app.post('/api/files/open', (req, res) => {
   const name = String(req.body?.file ?? '');
   if (!store.open(name)) return fail(res, 404, 'notFound');
   load();
+  backup.changed();
   res.json(reply());
   broadcast();
 });
+
+/** A record from elsewhere (a backup copy), added to the list; it is not opened. */
+app.post('/api/files/import', express.raw({ type: () => true, limit: '200mb' }), (req, res) => {
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return fail(res, 400, 'notRecord');
+  try {
+    const r = store.importRecord(String(req.query.name ?? ''), req.body);
+    if (!r) return fail(res, 400, 'notRecord');
+    res.json(r satisfies ImportRecordReply);
+  } catch (e) {
+    console.error('record: could not take one in', e);
+    fail(res, 500, 'disk');
+  }
+});
+
+// ---------- backup ----------
+
+app.get('/api/backup', (_req, res) => { res.json(backup.status()); });
+app.get('/api/backup/drives', (_req, res) => { res.json({ drives: drives(DATA_DIR) }); });
+app.post('/api/backup', async (req, res) => {
+  const r = await backup.setDir(String(req.body?.dir ?? ''));
+  if (r === 'bad') return fail(res, 400, 'backupBad');
+  if (r === 'own') return fail(res, 400, 'backupOwn');
+  if (r === 'unwritable') return fail(res, 400, 'backupUnwritable');
+  res.json(r);
+});
+app.post('/api/backup/now', async (_req, res) => { await backup.run(); res.json(backup.status()); });
 
 // ---------- entry sheets ----------
 

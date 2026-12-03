@@ -2,7 +2,7 @@
 // Every change names the rev it was made from; if someone else changed the tournament first, the
 // server refuses it as stale and sends the current state, which the page then shows.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, CategoriesReply, DevicesReply, ErrorReply, FilesReply, LearnedReply, PublicReply, Push, Refusal, SheetsReply, StaffReply, StateReply, TunnelReply } from '@court-flow/shared';
+import type { Action, BackupDrive, BackupReply, CategoriesReply, ImportRecordReply, DevicesReply, ErrorReply, FilesReply, LearnedReply, PublicReply, Push, Refusal, SheetsReply, StaffReply, StateReply, TunnelReply } from '@court-flow/shared';
 import { setServerNow } from './clock.ts';
 
 export class ApiError extends Error {
@@ -46,6 +46,24 @@ export const api = {
   newKey: () => call<DevicesReply>('/api/devices/newKey', {}),
   tunnel: () => call<TunnelReply>('/api/tunnel'),
   setTunnel: (on: boolean) => call<TunnelReply>('/api/tunnel', { on }),
+  backup: () => call<BackupReply>('/api/backup'),
+  setBackup: (dir: string) => call<BackupReply>('/api/backup', { dir }),
+  backupNow: () => call<BackupReply>('/api/backup/now', {}),
+  drives: () => call<{ drives: BackupDrive[] }>('/api/backup/drives'),
+  /** Takes in a record file (a backup copy); it is added to the list, not opened. */
+  async importRecord(file: File): Promise<ImportRecordReply> {
+    let res: globalThis.Response;
+    try {
+      res = await fetch(`/api/files/import?name=${encodeURIComponent(file.name)}`, {
+        method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file,
+      });
+    } catch {
+      throw new ApiError({ error: 'disk' }, 0);
+    }
+    const data = await res.json().catch(() => ({ error: 'notRecord' }));
+    if (!res.ok) throw new ApiError(data as ErrorReply, res.status);
+    return data as ImportRecordReply;
+  },
   /** Sends a file's bytes; the server reads Excel or CSV into rows. */
   async readSheet(file: File): Promise<SheetsReply> {
     let res: globalThis.Response;
