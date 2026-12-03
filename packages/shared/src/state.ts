@@ -13,6 +13,7 @@ import { checkDays, checkSettings, DEFAULT_SETTINGS, defaultDay, type Day, type 
 import { checkAthlete, checkEntry, type Athlete, type Entry } from './entries.ts';
 import { checkCategory, type Category } from './categories.ts';
 import { checkDraw, type Draw } from './draw.ts';
+import { categoryBouts, checkResult, checkScore, hasResults, type BoutResult, type PoomsaeScore } from './results.ts';
 
 /** A day's plan: the categories each court takes, in order. The times are worked out from it. */
 export interface Plan {
@@ -85,7 +86,12 @@ export type Action =
   | { t: 'planRemoved'; dayId: string }
   /** Publishes a day's timetable: the times worked out on the page from the plan at that moment. */
   | { t: 'publish'; dayId: string; at: string; times: Record<string, PublishedTime> }
-  | { t: 'unpublish'; dayId: string };
+  | { t: 'unpublish'; dayId: string }
+  /** Records (or corrects) who won a bout and how. `bout` names it in its category (results.ts). */
+  | { t: 'result'; categoryId: string; bout: string; result: BoutResult }
+  | { t: 'resultRemoved'; categoryId: string; bout: string }
+  /** A poomsae score in a category ranked by score; null takes it away. `at` as in BoutResult. */
+  | { t: 'score'; categoryId: string; entryId: string; score: number | null; at: number };
 
 export interface State {
   settings: Settings;
@@ -103,10 +109,14 @@ export interface State {
   plans: Record<string, Plan>;
   /** Day id -> its published timetable. */
   published: Record<string, Publication>;
+  /** Category id -> bout name -> its result. */
+  results: Record<string, Record<string, BoutResult>>;
+  /** Category id -> entry id -> poomsae score (categories ranked by score). */
+  scores: Record<string, Record<string, PoomsaeScore>>;
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {} };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {} };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -155,20 +165,31 @@ export function check(s: State, a: Action): Refusal | null {
       return null;
     }
     case 'athleteRemoved':
-      return s.athletes.some(x => x.id === a.id) ? null : { code: 'notFound' };
+      if (!s.athletes.some(x => x.id === a.id)) return { code: 'notFound' };
+      return s.entries.some(e => e.athleteIds.includes(a.id) && inResults(s, e.id)) ? invalid(['hasResults']) : null;
     case 'entry': {
       if (s.athletes.some(x => x.id === a.entry?.id)) return invalid(['id']);
       const p = checkEntry(a.entry, new Map(s.athletes.map(x => [x.id, x])), s.entries);
-      return p.length ? invalid(p) : null;
+      if (p.length) return invalid(p);
+      // An entry with results keeps its event and type, and leaves by a result (as with 'withdrawn').
+      const old = s.entries.find(e => e.id === a.entry.id);
+      if (old && inResults(s, old.id) && ((a.entry.withdrawn && !old.withdrawn) || a.entry.event !== old.event || a.entry.type !== old.type)) return invalid(['hasResults']);
+      return null;
     }
     case 'entryRemoved':
-      return s.entries.some(x => x.id === a.id) ? null : { code: 'notFound' };
+      if (!s.entries.some(x => x.id === a.id)) return { code: 'notFound' };
+      return inResults(s, a.id) ? invalid(['hasResults']) : null;
     case 'withdrawn':
       if (typeof a.withdrawn !== 'boolean') return invalid(['format']);
-      return s.entries.some(x => x.id === a.entryId) ? null : { code: 'notFound' };
+      if (!s.entries.some(x => x.id === a.entryId)) return { code: 'notFound' };
+      // Once an entry has a result, leaving is a result (wdr / wo), not a withdrawal that rewrites the bracket.
+      return a.withdrawn && inResults(s, a.entryId) ? invalid(['hasResults']) : null;
     case 'category': {
       const p = checkCategory(a.category, s.categories, s.days);
-      return p.length ? invalid(p) : null;
+      if (p.length) return invalid(p);
+      const old = s.categories.find(c => c.id === a.category.id);
+      if (old && hasResults(s, old.id) && (old.format !== a.category.format || old.event !== a.category.event || old.type !== a.category.type)) return invalid(['hasResults']);
+      return null;
     }
     case 'categoriesAdded': {
       if (!Array.isArray(a.categories) || a.categories.length + s.categories.length > 2000) return invalid(['tooMany']);
@@ -182,7 +203,8 @@ export function check(s: State, a: Action): Refusal | null {
       return null;
     }
     case 'categoryRemoved':
-      return s.categories.some(c => c.id === a.id) ? null : { code: 'notFound' };
+      if (!s.categories.some(c => c.id === a.id)) return { code: 'notFound' };
+      return hasResults(s, a.id) ? invalid(['hasResults']) : null;
     case 'categoryMoved':
       if (!Number.isInteger(a.to) || a.to < 0 || a.to >= s.categories.length) return invalid(['to']);
       return s.categories.some(c => c.id === a.id) ? null : { code: 'notFound' };
@@ -195,6 +217,7 @@ export function check(s: State, a: Action): Refusal | null {
         const [eid, cid] = ch;
         const e = es.get(eid);
         if (!e) return invalid([`entry:${eid}`]);
+        if (cid !== (s.assigned[eid] ?? null) && inResults(s, eid)) return invalid([`hasResults:${eid}`]);
         if (cid === null) continue;
         const c = cs.get(cid);
         if (!c) return invalid([`category:${cid}`]);
@@ -206,6 +229,7 @@ export function check(s: State, a: Action): Refusal | null {
       const from = s.categories.find(c => c.id === a.from), into = s.categories.find(c => c.id === a.into);
       if (!from || !into) return { code: 'notFound' };
       if (from.id === into.id || from.event !== into.event || from.type !== into.type) return invalid(['kind']);
+      if (hasResults(s, from.id) || hasResults(s, into.id)) return invalid(['hasResults']);
       if (a.category !== undefined) {
         const c = a.category;
         if (!c || c.id !== into.id || c.event !== into.event || c.type !== into.type) return invalid(['kind']);
@@ -223,13 +247,27 @@ export function check(s: State, a: Action): Refusal | null {
     case 'draw': {
       const c = s.categories.find(x => x.id === a.categoryId);
       if (!c) return { code: 'notFound' };
+      if (hasResults(s, c.id)) return invalid(['hasResults']);
       const members = new Set(Object.keys(s.assigned).filter(id => s.assigned[id] === c.id));
       const problems = checkDraw(a.draw, c, members);
       return problems.length ? invalid(problems) : null;
     }
     case 'drawLocked':
       if (!s.draws[a.categoryId]) return { code: 'notFound' };
-      return typeof a.locked === 'boolean' ? null : invalid(['format']);
+      if (typeof a.locked !== 'boolean') return invalid(['format']);
+      return !a.locked && hasResults(s, a.categoryId) ? invalid(['hasResults']) : null;
+    case 'result': {
+      const why = checkResult(s, a.categoryId, a.bout, a.result);
+      return why === 'category' || why === 'bout' ? { code: 'notFound' } : why ? invalid([why]) : null;
+    }
+    case 'resultRemoved': {
+      const why = checkResult(s, a.categoryId, a.bout, null);
+      return why === 'category' || why === 'bout' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
+    }
+    case 'score': {
+      const why = checkScore(s, a.categoryId, a.entryId, a.score, a.at);
+      return why === 'category' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
+    }
     case 'plan': {
       const day = s.days.find(d => d.id === a.dayId);
       if (!day) return { code: 'notFound' };
@@ -272,6 +310,14 @@ export function check(s: State, a: Action): Refusal | null {
     default:
       return { code: 'unknown' };
   }
+}
+
+/** Whether an entry appears in a recorded result (as a side of a decided bout, or with a score). */
+function inResults(s: State, entryId: string): boolean {
+  const cid = s.assigned[entryId];
+  if (!cid || !hasResults(s, cid)) return false;
+  if (s.scores[cid]?.[entryId]) return true;
+  return !!categoryBouts(s, cid)?.bouts.some(b => b.result && b.sides.includes(entryId));
 }
 
 const upsert = <T extends { id: string }>(xs: T[], x: T) =>
@@ -332,6 +378,11 @@ function tidy(s: State): State {
     if (same) plans[dayId] = p; else { plansChanged = true; plans[dayId] = { ...p, courts }; }
   }
   if (plansChanged) out = { ...out, plans };
+  // Results go with their category.
+  if (Object.keys(out.results).some(id => !cs.has(id)) || Object.keys(out.scores).some(id => !cs.has(id))) {
+    const keep = <V>(r: Record<string, V>) => Object.fromEntries(Object.entries(r).filter(([id]) => cs.has(id)));
+    out = { ...out, results: keep(out.results), scores: keep(out.scores) };
+  }
   // A publication is a snapshot and keeps categories that have since gone; only a removed day takes it.
   if (Object.keys(out.published).some(id => !dayIds.has(id))) {
     out = { ...out, published: Object.fromEntries(Object.entries(out.published).filter(([id]) => dayIds.has(id))) };
@@ -373,6 +424,22 @@ function applyRaw(s: State, a: Action): State {
     case 'publish': {
       const version = (s.published[a.dayId]?.version ?? 0) + 1;
       return { ...s, published: { ...s.published, [a.dayId]: { at: a.at, version, times: a.times } } };
+    }
+    case 'result':
+      return { ...s, results: { ...s.results, [a.categoryId]: { ...s.results[a.categoryId], [a.bout]: a.result } } };
+    case 'resultRemoved': {
+      const r = { ...s.results[a.categoryId] };
+      delete r[a.bout];
+      const results = { ...s.results, [a.categoryId]: r };
+      if (!Object.keys(r).length) delete results[a.categoryId];
+      return { ...s, results };
+    }
+    case 'score': {
+      const r = { ...s.scores[a.categoryId] };
+      if (a.score === null) delete r[a.entryId]; else r[a.entryId] = { score: a.score, at: a.at };
+      const scores = { ...s.scores, [a.categoryId]: r };
+      if (!Object.keys(r).length) delete scores[a.categoryId];
+      return { ...s, scores };
     }
     case 'unpublish':
       return { ...s, published: { ...s.published, [a.dayId]: { ...s.published[a.dayId], off: true } } };

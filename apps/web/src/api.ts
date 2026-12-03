@@ -9,6 +9,16 @@ export class ApiError extends Error {
   get refusal(): Refusal | undefined { return this.reply.refusal; }
 }
 
+/** What to tell the user when a change was refused or could not be saved. */
+export function failText(e: unknown, t: (k: 'stale' | 'diskFailed' | 'hasResultsRefused' | 'saveFailed') => string): string {
+  if (e instanceof ApiError) {
+    if (e.reply.error === 'stale') return t('stale');
+    if (e.reply.error === 'disk') return t('diskFailed');
+    if (e.refusal?.detail?.some(d => d.startsWith('hasResults'))) return t('hasResultsRefused');
+  }
+  return t('saveFailed');
+}
+
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let res: globalThis.Response;
   try {

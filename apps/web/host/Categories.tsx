@@ -4,6 +4,7 @@ import {
   type Action, type Athlete, type Category, type Entry, type EventKind, type Misfit, type StateReply,
 } from '@court-flow/shared';
 import type { Key, T } from '../src/i18n.ts';
+import { failText } from '../src/api.ts';
 import { CategoryDialog } from './CategoryDialog.tsx';
 import { SeriesDialog } from './SeriesDialog.tsx';
 import { ImportCategories } from './ImportCategories.tsx';
@@ -63,7 +64,7 @@ export function CategoriesPage({ t, reply, act }: { t: T; reply: StateReply; act
   const multiDay = s.days.length > 1;
 
   const run = async (...a: Action[]) => {
-    try { await act(...a); return true; } catch { setNote({ kind: 'err', text: t('saveFailed') }); return false; }
+    try { await act(...a); return true; } catch (e) { setNote({ kind: 'err', text: failText(e, t) }); return false; }
   };
 
   const sortAuto = async () => {

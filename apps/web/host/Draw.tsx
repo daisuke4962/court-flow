@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
-  clubClashes, clubsOf, entryName, makeDraw, roundRobinRounds, roundsOf, unplaced,
+  clubClashes, clubsOf, entryName, hasResults, makeDraw, roundRobinRounds, roundsOf, unplaced,
   type Action, type Athlete, type Category, type Draw, type Entry, type EventKind, type StateReply,
 } from '@court-flow/shared';
 import type { Key, T } from '../src/i18n.ts';
+import { failText } from '../src/api.ts';
 import { conditionText, FORMAT } from './Categories.tsx';
 
 const rand = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
@@ -26,7 +27,7 @@ export function DrawPage({ t, reply, act }: { t: T; reply: StateReply; act: (...
   }, [s.entries, s.assigned]);
 
   const run = async (...a: Action[]) => {
-    try { await act(...a); return true; } catch { setNote({ kind: 'err', text: t('saveFailed') }); return false; }
+    try { await act(...a); return true; } catch (e) { setNote({ kind: 'err', text: failText(e, t) }); return false; }
   };
   const status = (c: Category): Status => (s.draws[c.id] ? (s.draws[c.id].locked ? 'locked' : 'drawn') : 'none');
   const active = (c: Category) => (members.get(c.id) ?? []).filter(e => !e.withdrawn).length;
@@ -87,7 +88,7 @@ export function DrawPage({ t, reply, act }: { t: T; reply: StateReply; act: (...
           <section className="drawpane">
             {cur ? <CategoryDraw key={cur.id} t={t} c={cur} entries={members.get(cur.id) ?? []} athletes={athletes}
               draw={s.draws[cur.id] ?? null} seeds={s.seeds[cur.id] ?? []} thirdPlace={s.settings.thirdPlace}
-              run={run} redraw={() => drawFor(cur)} /> : <p className="muted">{t('pickCategory')}</p>}
+              run={run} redraw={() => drawFor(cur)} fixed={hasResults(s, cur.id)} /> : <p className="muted">{t('pickCategory')}</p>}
           </section>
         </div>
       )}
@@ -95,9 +96,9 @@ export function DrawPage({ t, reply, act }: { t: T; reply: StateReply; act: (...
   );
 }
 
-function CategoryDraw({ t, c, entries, athletes, draw, seeds, thirdPlace, run, redraw }: {
+function CategoryDraw({ t, c, entries, athletes, draw, seeds, thirdPlace, run, redraw, fixed }: {
   t: T; c: Category; entries: Entry[]; athletes: Map<string, Athlete>; draw: Draw | null; seeds: string[]; thirdPlace: boolean;
-  run: (...a: Action[]) => Promise<boolean>; redraw: () => Draw;
+  run: (...a: Action[]) => Promise<boolean>; redraw: () => Draw; fixed: boolean;
 }) {
   const [pick, setPick] = useState<Pick>(null);
   const byId = new Map(entries.map(e => [e.id, e]));
@@ -145,11 +146,11 @@ function CategoryDraw({ t, c, entries, athletes, draw, seeds, thirdPlace, run, r
       <div className="row">
         <button className="btn primary" disabled={activeIds.length < 2 || draw?.locked} onClick={doDraw}>{t(draw ? 'redraw' : 'doDraw')}</button>
         {draw && !draw.locked && <button className="btn" onClick={() => run({ t: 'drawLocked', categoryId: c.id, locked: true })}>{t('lock')}</button>}
-        {draw?.locked && <button className="btn ghost" onClick={() => confirm(t('unlockConfirm', { name: c.name })) && run({ t: 'drawLocked', categoryId: c.id, locked: false })}>{t('unlock')}</button>}
+        {draw?.locked && !fixed && <button className="btn ghost" onClick={() => confirm(t('unlockConfirm', { name: c.name })) && run({ t: 'drawLocked', categoryId: c.id, locked: false })}>{t('unlock')}</button>}
         {draw && !draw.locked && <button className="btn ghost" onClick={() => confirm(t('removeDrawConfirm', { name: c.name })) && run({ t: 'drawRemoved', categoryId: c.id })}>{t('removeDraw')}</button>}
       </div>
       {activeIds.length < 2 && <p className="help">{t('tooFew')}</p>}
-      {draw?.locked && <p className="help">{t('lockedNote')}</p>}
+      {draw?.locked && <p className="help">{t(fixed ? 'drawHasResults' : 'lockedNote')}</p>}
 
       {c.format === 'bracket' && <Seeds t={t} c={c} entries={entries.filter(e => !e.withdrawn)} seeds={seeds} drawn={!!draw} name={name} run={run} />}
 

@@ -3,7 +3,7 @@ import {
   blankAthlete, checkAthlete, readDate, readWeight,
   type Action, type Athlete, type Entry, type EventKind, type Sex, type State,
 } from '@court-flow/shared';
-import { ApiError, newId } from '../src/api.ts';
+import { ApiError, failText, newId } from '../src/api.ts';
 import type { Key, T } from '../src/i18n.ts';
 
 interface Part { on: boolean; hint: string; withdrawn: boolean; existing: Entry | undefined }
@@ -56,7 +56,7 @@ export function AthleteDialog({ t, state, athlete, act, onClose }: {
       onClose();
     } catch (e) {
       const d = e instanceof ApiError ? e.refusal?.detail ?? [] : [];
-      setErr(e instanceof ApiError && e.reply.error === 'stale' ? t('stale') : d.includes('twice') ? t('aTwice') : t('saveFailed'));
+      setErr(d.includes('twice') ? t('aTwice') : failText(e, t));
     } finally {
       setBusy(false);
     }
@@ -65,7 +65,7 @@ export function AthleteDialog({ t, state, athlete, act, onClose }: {
   const remove = async () => {
     if (!athlete || !confirm(t('removeAthleteConfirm', { name: athlete.name }))) return;
     setBusy(true);
-    try { await act({ t: 'athleteRemoved', id: athlete.id }); onClose(); } catch { setErr(t('saveFailed')); } finally { setBusy(false); }
+    try { await act({ t: 'athleteRemoved', id: athlete.id }); onClose(); } catch (e) { setErr(failText(e, t)); } finally { setBusy(false); }
   };
 
   const events = state.settings.events;

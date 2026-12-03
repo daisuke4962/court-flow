@@ -216,6 +216,34 @@ button.bslot:hover{background:#f6f9ff}
 .rrprint{margin:0;padding-left:0;list-style:none;font-size:11pt;display:flex;flex-direction:column;gap:1mm}
 
 @page{size:A4 portrait;margin:8mm}
+/* bouts and results */
+.resgroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:start}
+.resgroup{display:flex;flex-direction:column;gap:8px}
+.resgroup h3{font-size:16px;margin:0}
+.resrow{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;display:flex;flex-direction:column;gap:8px}
+.resrow.wait{background:var(--soft)}
+.resrow.done{opacity:.75}
+.resrow .bno{font-variant-numeric:tabular-nums}
+.sides{display:flex;flex-direction:column;gap:4px}
+.rside{border-left:4px solid var(--line);padding:2px 8px;line-height:1.4}
+.rside.blue{border-left-color:#1f5fd1}
+.rside.red{border-left-color:#c8283a}
+.rside.win{background:#e3f5ea}
+.rside.lose{color:var(--muted)}
+.rside .corner{font-size:12px;color:var(--muted);margin-right:4px}
+.wmark{margin-left:6px;font-size:12px;font-weight:700;color:var(--ok)}
+.resform{display:flex;flex-direction:column;gap:8px;border-top:1px dashed var(--line);padding-top:8px}
+.btn.winpick{height:auto;min-height:36px;padding:6px 10px;text-align:left;border-width:2px}
+.btn.winpick .corner{font-size:12px;color:var(--muted);margin-right:4px}
+.field.scorefield{width:200px}
+.btn.winpick.blue.on{border-color:#1f5fd1;background:#e3ecfb}
+.btn.winpick.red.on{border-color:#c8283a;background:#fde8ea}
+.scoretable td.score{width:110px}
+.scoretable td.score .field{width:100px}
+.scoretable .field.bad{border-color:var(--bad);background:#fde8ea}
+.placegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+.placecard{display:flex;flex-direction:column;gap:2px}
+.place{display:inline-block;min-width:2.6em;font-weight:700}
 @media print{
   html,body{background:#fff}
   .topbar,.side,.banner,.noprint{display:none !important}

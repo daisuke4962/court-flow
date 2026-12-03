@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { checkEntry, entryName, TEAM_MAX, TEAM_MIN, type Action, type Entry, type EntryType, type State } from '@court-flow/shared';
-import { ApiError, newId } from '../src/api.ts';
+import { failText, newId } from '../src/api.ts';
 import type { T } from '../src/i18n.ts';
 
 /** Makes or edits a poomsae pair or team: one entry with its members inside. */
@@ -35,13 +35,13 @@ export function GroupDialog({ t, state, entry, act, onClose }: {
     if (problems.length) { setErr(t('saveFailed')); return; }
     setBusy(true);
     try { await act({ t: 'entry', entry: next }); onClose(); }
-    catch (x) { setErr(x instanceof ApiError && x.reply.error === 'stale' ? t('stale') : t('saveFailed')); }
+    catch (x) { setErr(failText(x, t)); }
     finally { setBusy(false); }
   };
   const remove = async () => {
     if (!entry || !confirm(t('removeGroupConfirm', { name: entryName(entry, byId) }))) return;
     setBusy(true);
-    try { await act({ t: 'entryRemoved', id: entry.id }); onClose(); } catch { setErr(t('saveFailed')); } finally { setBusy(false); }
+    try { await act({ t: 'entryRemoved', id: entry.id }); onClose(); } catch (e) { setErr(failText(e, t)); } finally { setBusy(false); }
   };
 
   return (

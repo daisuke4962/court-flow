@@ -3,7 +3,7 @@ import {
   blankCategory, boutSeconds, checkCategory, GRADES, RANK_MAX, rankLabel,
   type Action, type Category, type CategoryProblem, type CatSex, type EntryType, type EventKind, type State,
 } from '@court-flow/shared';
-import { ApiError, newId } from '../src/api.ts';
+import { failText, newId } from '../src/api.ts';
 import { mss, type Key, type T } from '../src/i18n.ts';
 
 const PROBLEM: Partial<Record<CategoryProblem, Key>> = {
@@ -43,13 +43,13 @@ export function CategoryDialog({ t, state, category, event, hasEntries, act, onC
     if (draw && next.format !== draw.format && !confirm(t(draw.locked ? 'formatDropsLocked' : 'formatDropsDraw', { name: category!.name }))) return;
     setBusy(true);
     try { await act({ t: 'category', category: next }); onClose(); }
-    catch (e) { setErr(e instanceof ApiError && e.reply.error === 'stale' ? t('stale') : t('saveFailed')); }
+    catch (e) { setErr(failText(e, t)); }
     finally { setBusy(false); }
   };
   const remove = async () => {
     if (!category || !confirm(t('removeCategoryConfirm', { name: category.name }))) return;
     setBusy(true);
-    try { await act({ t: 'categoryRemoved', id: category.id }); onClose(); } catch { setErr(t('saveFailed')); } finally { setBusy(false); }
+    try { await act({ t: 'categoryRemoved', id: category.id }); onClose(); } catch (e) { setErr(failText(e, t)); } finally { setBusy(false); }
   };
 
   // Updated from the latest value, so quick clicks in a row all count.
