@@ -227,6 +227,20 @@ button.bslot:hover{background:#f6f9ff}
 .bsvg text.cl{font-size:12px;fill:#333}
 .bsvg text.off{text-decoration:line-through;fill:#666}
 .finalhead{font-size:13pt;margin:4mm 0 1mm}
+.rolecard{gap:5mm}
+.rolecard .cardhead{display:flex;gap:6mm;align-items:flex-start;border-bottom:1.5pt solid #000;padding-bottom:4mm}
+.rolecard .cardhead .tourn{font-size:11pt}
+.rolecard .cardhead h1{font-size:24pt;margin:1mm 0 2mm}
+.rolecard .cardhead p{font-size:10.5pt;line-height:1.5;margin:0}
+.rolecard .cardqr{width:48mm;height:48mm}
+.cardsteps{margin:0;padding-left:8mm;display:flex;flex-direction:column;gap:3.5mm;font-size:13pt;line-height:1.55}
+.cardsteps li::marker{font-weight:700}
+.cardbox{border:1pt solid #555;border-radius:2mm;padding:3mm 4mm;font-size:11pt;line-height:1.5}
+.cardbox ul{margin:1.5mm 0 0;padding-left:5mm;display:flex;flex-direction:column;gap:1.5mm}
+.cardnote{margin-top:auto}
+.cardnote p{margin:1.5mm 0 0;white-space:pre-wrap}
+.cardlines{display:flex;flex-direction:column}
+.cardlines span{border-bottom:0.6pt solid #888;height:9mm}
 .sheetfoot{font-size:10pt;margin:auto 0 0;color:#333}
 .rrprint{margin:0;padding-left:0;list-style:none;font-size:11pt;display:flex;flex-direction:column;gap:1mm}
 

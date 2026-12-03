@@ -1,0 +1,54 @@
+// One printed page per role (each court, the waiting area, HQ): what to do, in order, with the QR code
+// that opens the role's page, what to do when something goes wrong, and the venue's own notes. Made for
+// volunteers who have not run a tournament before; the steps follow the screens' own words.
+import type { State } from '@court-flow/shared';
+import type { Key, T } from '../src/i18n.ts';
+
+export interface CardRole { kind: 'court' | 'waiting' | 'hq'; court?: number; url?: string }
+
+const STEPS: Record<CardRole['kind'], Key[]> = {
+  court: ['cardCourt1', 'cardCourt2', 'cardCourt3', 'cardCourt4'],
+  waiting: ['cardWait1', 'cardWait2', 'cardWait3', 'cardWait4', 'cardWait5'],
+  hq: ['cardHq1', 'cardHq2', 'cardHq3', 'cardHq4', 'cardHq5', 'cardHq6'],
+};
+const TROUBLE: Record<CardRole['kind'], Key[]> = {
+  court: ['cardTroubleOffline', 'cardTroubleKey', 'cardTroublePractice'],
+  waiting: ['cardTroubleOffline', 'cardTroubleKey', 'cardTroublePractice'],
+  hq: ['cardTroubleRestart', 'cardTroubleBroken', 'cardTroublePracticeHq'],
+};
+
+function Card({ t, s, role, note }: { t: T; s: State; role: CardRole; note: string }) {
+  const hqEntry = s.settings.resultEntry === 'hq';
+  const title = role.kind === 'court' ? t('cardCourtTitle', { n: (role.court ?? 0) + 1 }) : role.kind === 'waiting' ? t('cardWaitTitle') : t('cardHqTitle');
+  // Where results are entered only at HQ, a court's page is for following the bouts.
+  const steps = role.kind === 'court' && hqEntry ? (['cardCourt1', 'cardCourt2', 'cardCourtHqOnly'] as Key[]) : STEPS[role.kind];
+  return (
+    <section className="sheet rolecard">
+      <header className="cardhead">
+        <div className="grow">
+          <div className="tourn">{s.settings.name || t('untitled')}</div>
+          <h1>{title}</h1>
+          {role.url ? <p className="small">{t('cardScan')}</p> : <p className="small">{t('cardHqWhere')}</p>}
+        </div>
+        {role.url && <img className="cardqr" src={`/api/devices/qr?text=${encodeURIComponent(role.url)}`} alt="" />}
+      </header>
+      <ol className="cardsteps">
+        {steps.map(k => <li key={k}>{t(k)}</li>)}
+        {role.kind === 'court' && !hqEntry && <li>{t('cardCourtScore')}</li>}
+      </ol>
+      <div className="cardbox">
+        <b>{t('cardTrouble')}</b>
+        <ul>{TROUBLE[role.kind].map(k => <li key={k}>{t(k)}</li>)}</ul>
+      </div>
+      <div className="cardbox cardnote">
+        <b>{t('cardNote')}</b>
+        {note && <p>{note}</p>}
+        <div className="cardlines"><span /><span /><span /></div>
+      </div>
+    </section>
+  );
+}
+
+export function RoleCards({ t, s, roles, note }: { t: T; s: State; roles: CardRole[]; note: string }) {
+  return <div className="printroot">{roles.map((r, i) => <Card key={i} t={t} s={s} role={r} note={note} />)}</div>;
+}

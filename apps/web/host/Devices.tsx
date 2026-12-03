@@ -5,12 +5,20 @@ import { useEffect, useState } from 'react';
 import type { DevicesReply, StateReply, TunnelReply } from '@court-flow/shared';
 import type { T } from '../src/i18n.ts';
 import { api } from '../src/api.ts';
+import { Seg } from './CategoryDialog.tsx';
+import { RoleCards, type CardRole } from './RoleCards.tsx';
+
+const NOTE_KEY = 'court-flow-card-note';
 
 export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
   const [d, setD] = useState<DevicesReply | null>(null);
   const [addr, setAddr] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [tunnel, setTunnel] = useState<TunnelReply | null>(null);
+  // What the print button prints: the QR codes alone, or a page of steps for each role.
+  const [sheet, setSheet] = useState<'qr' | 'cards'>(() => (location.hash === '#devices-cards' ? 'cards' : 'qr'));
+  const [note, setNote] = useState(() => localStorage.getItem(NOTE_KEY) ?? '');
+  useEffect(() => { localStorage.setItem(NOTE_KEY, note); }, [note]);
   useEffect(() => { api.devices().then(setD, () => setFailed(true)); api.tunnel().then(setTunnel, () => {}); }, []);
   // While the link is starting, ask how it is going.
   useEffect(() => {
@@ -55,11 +63,27 @@ export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
           </div>
         )}
         <div className="row">
+          <Seg value={sheet} onChange={setSheet} options={[['qr', t('devSheetQr')], ['cards', t('devSheetCards')]]} />
           <button className="btn primary" disabled={!host} onClick={() => window.print()}>{t('doPrint')}</button>
           <button className="btn" onClick={renew}>{t('devNewKey')}</button>
         </div>
         <p className="help">{t('devFirewall')}</p>
+        {sheet === 'cards' && (
+          <div className="subcard">
+            <p className="help">{t('cardsHelp')}</p>
+            <label className="small muted">{t('cardNoteLabel')}</label>
+            <textarea className="field" rows={2} value={note} maxLength={300} placeholder={t('cardNotePlaceholder')} onChange={e => setNote(e.target.value)} />
+          </div>
+        )}
       </div>
+      {sheet === 'cards' && d && host && (
+        <RoleCards t={t} s={s} note={note} roles={[
+          ...Array.from({ length: courts }, (_, c): CardRole => ({ kind: 'court', court: c, url: url(`&court=${c + 1}`) })),
+          { kind: 'waiting', url: url('&view=waiting') },
+          { kind: 'hq' },
+        ]} />
+      )}
+      {sheet === 'qr' && <>
       <h3 className="noprint">{t('devStaffTitle')}</h3>
       {d && host && (
         <div className="qrgrid">
@@ -94,6 +118,8 @@ export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
           )}
         </div>
       )}
+
+      </>}
 
       <section className="subcard noprint">
         <b>{t('devMonitors')}</b>
