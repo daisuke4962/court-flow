@@ -15,6 +15,10 @@
 // On this PC only:
 //   GET  /api/devices              -> DevicesReply      POST /api/devices/newKey -> DevicesReply
 //   GET  /api/devices/qr?text=     -> an SVG QR code
+//   GET  /api/tunnel               -> TunnelReply       POST /api/tunnel { on } -> TunnelReply
+//
+// View-only pages (monitors, phones; from this PC, the venue's network or the outside link):
+//   GET  /api/public/state?rev=&file=  -> PublicReply, or 204 while the tournament has not changed
 import type { Action, Refusal, State } from './state.ts';
 import type { Field } from './import.ts';
 import type { Category } from './categories.ts';
@@ -68,3 +72,13 @@ export interface FileInfo { file: string; name: string; startedAt: string; curre
 export interface FilesReply { files: FileInfo[] }
 
 export type Push = { t: 'changed'; rev: number; file: string };
+
+/**
+ * The tournament for view-only pages (see publicState), with the server's time of day, whether names are
+ * in it, and how often to ask again (seconds).
+ */
+export interface PublicReply { app: string; file: string; rev: number; now: number; names: boolean; poll: number; state: State }
+
+export type TunnelState = 'off' | 'starting' | 'up' | 'error';
+/** The link from outside the venue. error: 'missing' (no cloudflared) | 'spawn' | 'exited' | 'timeout'. */
+export interface TunnelReply { state: TunnelState; url: string | null; error: string | null }

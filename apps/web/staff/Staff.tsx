@@ -8,7 +8,7 @@ import {
   type Action, type Athlete, type Day, type Entry, type Method, type State, type WaitItem,
 } from '@court-flow/shared';
 import { ApiError, failText, useStaffTournament } from '../src/api.ts';
-import { dayUnderWay, nowSec, today, useClock } from '../src/clock.ts';
+import { dayUnderWay, nowSec, runningDay, useClock } from '../src/clock.ts';
 import { LANG_NAMES, useLang, type Lang, type T } from '../src/i18n.ts';
 import { METHOD_KEY } from '../src/names.ts';
 import { ItemHead, WaitBoard, Who, type WaitCtx } from '../src/Waiting.tsx';
@@ -32,14 +32,6 @@ const saveRole = (r: Role | null) => {
   history.replaceState(null, '', `${location.pathname}?${q}`);
 };
 
-/** The day being run: today's by date, else the last one with results in, else the first. */
-function pickDay(s: State): Day {
-  const byDate = s.days.find(d => d.date && d.date === today());
-  if (byDate) return byDate;
-  const first = s.days[0]?.id;
-  const withResults = s.days.filter(d => s.categories.some(c => (c.dayId || first) === d.id && (s.results[c.id] || s.scores[c.id])));
-  return withResults[withResults.length - 1] ?? s.days[0];
-}
 
 export function Staff() {
   const { t, lang, setLang } = useLang();
@@ -50,7 +42,7 @@ export function Staff() {
   const now = useClock(15000);
   const r = tour.reply;
   const s = r?.state;
-  const day = s ? s.days.find(d => d.id === dayId) ?? pickDay(s) : null;
+  const day = s ? s.days.find(d => d.id === dayId) ?? runningDay(s) : null;
 
   const title = role === 'waiting' ? t('staffWaiting') : role ? t('schCourt', { n: role.court + 1 }) : t('staffTitle');
   return (

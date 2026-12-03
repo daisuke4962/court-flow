@@ -12,13 +12,14 @@ import QRCode from 'qrcode';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  apply, check, FIELDS, initialState, replay, STAFF_ACTIONS,
-  type Action, type ActRequest, type DevicesReply, type StaffActRequest, type StaffReply, type CategoriesReply, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
+  apply, check, FIELDS, initialState, publicState, replay, STAFF_ACTIONS,
+  type Action, type ActRequest, type DevicesReply, type PublicReply, type StaffActRequest, type StaffReply, type TunnelReply, type CategoriesReply, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
   type SheetsReply, type State, type StateReply,
 } from '@court-flow/shared';
 import { Store, lastName, readOther } from './store.ts';
 import { readSheets, SheetReadError } from './sheet.ts';
 import { detectPrimaryIPv4, isLoopback, lanCandidates } from './net.ts';
+import { Tunnel, viaTunnel } from './tunnel.ts';
 
 const PORT = Number(process.env.CF_PORT || process.env.PORT || 8790);
 // Bundled into the desktop app there is no import.meta; everything it needs comes from the environment.
@@ -27,6 +28,8 @@ const ROOT = join(HERE, '..', '..', '..');
 const WEB_DIST = process.env.CF_WEB_DIST || join(ROOT, 'apps', 'web', 'dist');
 const DATA_DIR = process.env.CF_DATA_DIR || join(ROOT, 'data');
 const APP_VERSION = process.env.CF_APP_VERSION || readVersion() || 'dev';
+// Cloudflare's program for the link from outside the venue; the desktop app ships it beside the pages.
+const CLOUDFLARED = process.env.CF_CLOUDFLARED || join(ROOT, 'apps', 'desktop', 'vendor', 'cloudflared.exe');
 function readVersion(): string | null {
   try { return JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version ?? null; } catch { return null; }
 }
@@ -86,10 +89,16 @@ let staffKey = (() => {
 })();
 const keyOk = (k: unknown) => typeof k === 'string' && k.length === staffKey.length && k === staffKey;
 
-// The organiser's pages answer only on this PC. From the network: the staff page, its files and its API.
-const STAFF_PATHS = /^\/(staff(\/|$)|assets\/|api\/staff\/|favicon)/;
+// The organiser's pages answer only on this PC. From the venue's network: the staff page and its API,
+// and the view-only pages. From outside the venue (the link arrives from cloudflared on this PC, so it
+// looks local; Cloudflare's headers tell it apart): the view-only pages alone.
+const STAFF_PATHS = /^\/(staff(\/|$)|api\/staff\/)/;
+const PUBLIC_PATHS = /^\/(view(\/|$)|assets\/|api\/public\/|favicon)/;
 app.use((req, res, next) => {
-  if (isLoopback(req.socket.remoteAddress) || STAFF_PATHS.test(req.path)) return next();
+  const outside = viaTunnel(req.headers);
+  const local = !outside && isLoopback(req.socket.remoteAddress);
+  if (!local && req.path === '/') return res.redirect('/view/');
+  if (local || PUBLIC_PATHS.test(req.path) || (!outside && STAFF_PATHS.test(req.path))) return next();
   res.status(404).end();
 });
 
@@ -150,6 +159,39 @@ app.post('/api/staff/act', (req, res) => {
   res.json(staffReply());
   broadcast();
 });
+
+// ---------- view-only pages ----------
+
+// Every phone asks every few seconds, so the trimmed tournament is made once per change and kept as text.
+const publicCache = new Map<boolean, { rev: number; file: string; json: string }>();
+function publicJson(names: boolean): string {
+  const hit = publicCache.get(names);
+  if (hit && hit.rev === rev && hit.file === store.name) return hit.json;
+  const json = JSON.stringify(publicState(state, names));
+  publicCache.set(names, { rev, file: store.name, json });
+  return json;
+}
+app.get('/api/public/state', (req, res) => {
+  const outside = viaTunnel(req.headers);
+  res.setHeader('Cache-Control', 'no-store');
+  if (Number(req.query.rev) === rev && req.query.file === store.name) return res.status(204).end();
+  const names = !outside || state.settings.publicNames;
+  // From outside the venue every request goes through the tunnel, which takes only so many at once.
+  const head: Omit<PublicReply, 'state'> = { app: APP_VERSION, file: store.name, rev, now: secondsNow(), names, poll: outside ? 15 : 5 };
+  res.type('json').send(`${JSON.stringify(head).slice(0, -1)},"state":${publicJson(names)}}`);
+});
+
+// ---------- the link from outside the venue ----------
+
+const tunnel = new Tunnel(CLOUDFLARED, PORT, s => console.log(`tunnel: ${s.state}${s.url ? ' ' + s.url : ''}${s.error ? ' (' + s.error + ')' : ''}`));
+app.get('/api/tunnel', (_req, res) => { res.json(tunnel.status satisfies TunnelReply); });
+app.post('/api/tunnel', (req, res) => {
+  if (req.body?.on) { if (tunnel.status.state === 'error') tunnel.stop(); tunnel.start(); } else tunnel.stop();
+  res.json(tunnel.status satisfies TunnelReply);
+});
+// The tunnel is a separate program: it must never outlive this one.
+process.on('exit', () => tunnel.stop());
+for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { tunnel.stop(); process.exit(0); });
 
 async function devices(): Promise<DevicesReply> {
   return { key: staffKey, port: PORT, addresses: lanCandidates(await detectPrimaryIPv4()) };
@@ -286,9 +328,10 @@ if (existsSync(WEB_DIST)) {
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', (ws, req) => {
-  const local = isLoopback(req.socket.remoteAddress);
+  const outside = viaTunnel(req.headers);
+  const local = !outside && isLoopback(req.socket.remoteAddress);
   const k = new URL(req.url ?? '/', 'http://x').searchParams.get('k');
-  if (!local && !keyOk(k)) { ws.close(); return; }
+  if (outside || (!local && !keyOk(k))) { ws.close(); return; }
   const staff = k !== null;
   sockets.add(ws);
   if (staff) staffSockets.add(ws);

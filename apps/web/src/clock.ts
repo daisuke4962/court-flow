@@ -45,6 +45,15 @@ export function useClock(stepMs = 30000): number {
   return t;
 }
 
+/** The day being run: today's by date, else the last one with results in, else the first. */
+export function runningDay(s: State): Day {
+  const byDate = s.days.find(d => d.date && d.date === today());
+  if (byDate) return byDate;
+  const first = s.days[0]?.id;
+  const withResults = s.days.filter(d => s.categories.some(c => (c.dayId || first) === d.id && (s.results[c.id] || s.scores[c.id])));
+  return withResults[withResults.length - 1] ?? s.days[0];
+}
+
 /**
  * Whether a day is under way: it is today, or results have come in for it (a rehearsal, or a date left
  * empty). Then its times are worked out from now.

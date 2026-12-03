@@ -1,7 +1,8 @@
-// Staff devices: the QR codes that open each court's page and the waiting area's page on a tablet or
-// phone on the venue's network, with the key that lets them in. Printed and put at each court.
+// Devices and screens: the QR codes that open each court's page and the waiting area's page on staff
+// tablets or phones (with the key that lets them in), the code for everyone's phones, the venue
+// monitors, and the link from outside the venue.
 import { useEffect, useState } from 'react';
-import type { DevicesReply, StateReply } from '@court-flow/shared';
+import type { DevicesReply, StateReply, TunnelReply } from '@court-flow/shared';
 import type { T } from '../src/i18n.ts';
 import { api } from '../src/api.ts';
 
@@ -9,7 +10,18 @@ export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
   const [d, setD] = useState<DevicesReply | null>(null);
   const [addr, setAddr] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  useEffect(() => { api.devices().then(setD, () => setFailed(true)); }, []);
+  const [tunnel, setTunnel] = useState<TunnelReply | null>(null);
+  useEffect(() => { api.devices().then(setD, () => setFailed(true)); api.tunnel().then(setTunnel, () => {}); }, []);
+  // While the link is starting, ask how it is going.
+  useEffect(() => {
+    if (tunnel?.state !== 'starting') return;
+    const id = setTimeout(() => api.tunnel().then(setTunnel, () => {}), 1500);
+    return () => clearTimeout(id);
+  }, [tunnel]);
+  const switchTunnel = async (on: boolean) => {
+    if (on && !confirm(t(s.settings.publicNames ? 'tunNamesConfirm' : 'tunConfirm'))) return;
+    try { setTunnel(await api.setTunnel(on)); } catch { setFailed(true); }
+  };
   const s = reply.state;
   const courts = Math.max(1, ...s.days.map(x => x.courts));
   const host = addr ?? d?.addresses[0]?.address ?? null;
@@ -18,6 +30,8 @@ export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
     ...Array.from({ length: courts }, (_, c) => ({ title: t('schCourt', { n: c + 1 }), q: `&court=${c + 1}`, help: t('devCourtHelp') })),
     { title: t('staffWaiting'), q: '&view=waiting', help: t('devWaitingHelp') },
   ];
+  const viewUrl = d && host ? `http://${host}:${d.port}/view/` : '';
+  const monitors = [{ title: t('monAll'), q: '?screen=all' }, ...Array.from({ length: courts }, (_, c) => ({ title: t('monCourt', { n: c + 1 }), q: `?screen=court&court=${c + 1}` }))];
   const where = s.settings.resultEntry === 'hq' ? t('resultHq') : s.settings.resultEntry === 'court' ? t('resultCourt') : t('resultBoth');
 
   const renew = async () => {
@@ -46,6 +60,7 @@ export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
         </div>
         <p className="help">{t('devFirewall')}</p>
       </div>
+      <h3 className="noprint">{t('devStaffTitle')}</h3>
       {d && host && (
         <div className="qrgrid">
           {cards.map(c => (
@@ -58,6 +73,53 @@ export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
           ))}
         </div>
       )}
+
+      <h3 className="noprint">{t('devViewTitle')}</h3>
+      <p className="help noprint">{t('devViewHelp')}</p>
+      {d && host && (
+        <div className="qrgrid">
+          <div className="qrcard">
+            <b className="qrtitle">{t('devPhones')}</b>
+            <img src={`/api/devices/qr?text=${encodeURIComponent(viewUrl)}`} alt={t('devPhones')} />
+            <div className="small">{t('devPhonesHelp')}</div>
+            <div className="small muted qrurl">{viewUrl}</div>
+          </div>
+          {tunnel?.state === 'up' && tunnel.url && (
+            <div className="qrcard">
+              <b className="qrtitle">{t('tunCard')}</b>
+              <img src={`/api/devices/qr?text=${encodeURIComponent(tunnel.url + '/view/')}`} alt={t('tunCard')} />
+              <div className="small">{t(s.settings.publicNames ? 'tunCardNames' : 'tunCardHelp')}</div>
+              <div className="small muted qrurl">{tunnel.url}/view/</div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <section className="subcard noprint">
+        <b>{t('devMonitors')}</b>
+        <p className="help">{t('devMonitorsHelp')}</p>
+        {monitors.map(m => (
+          <div key={m.q} className="row">
+            <span className="grow">{m.title} <span className="small muted">{d && host ? `http://${host}:${d.port}/view/${m.q}` : ''}</span></span>
+            <button className="btn sm" onClick={() => window.open(`/view/${m.q}`, '_blank')}>{t('devOpen')}</button>
+          </div>
+        ))}
+      </section>
+
+      <section className="subcard noprint">
+        <div className="row">
+          <b>{t('tunTitle')}</b>
+          <span className={`tag ${tunnel?.state === 'up' ? '' : 'idle'}`}>{t(tunnel?.state === 'up' ? 'tunUp' : tunnel?.state === 'starting' ? 'tunStarting' : tunnel?.state === 'error' && tunnel.error !== 'missing' ? 'tunError' : 'tunOff')}</span>
+          <span className="spacer" />
+          {tunnel?.state === 'up' || tunnel?.state === 'starting'
+            ? <button className="btn" onClick={() => switchTunnel(false)}>{t('tunStop')}</button>
+            : <button className="btn primary" onClick={() => switchTunnel(true)}>{t('tunStart')}</button>}
+        </div>
+        <p className="help">{t('tunHelp')}</p>
+        <p className="help">{t(s.settings.publicNames ? 'tunNamesOn' : 'tunNamesOff')}</p>
+        {tunnel?.error === 'missing' && <div className="msg err">{t('tunMissing')}</div>}
+        {tunnel?.state === 'error' && tunnel.error !== 'missing' && <div className="msg err">{t('tunRetrying')}</div>}
+      </section>
     </div>
   );
 }

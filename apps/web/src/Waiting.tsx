@@ -2,11 +2,11 @@
 // marked 待機完了 (here), 未完了 (not here yet, in a strong colour) or 他コートで試合中 (on another court
 // now). Tapping a name marks them here, or takes it back.
 import {
-  boutNo, clock, entryName,
+  boutNo, clock,
   type Athlete, type DayTimetable, type Entry, type Readiness, type State, type WaitItem,
 } from '@court-flow/shared';
 import type { Key, T } from './i18n.ts';
-import { clubText, roundText } from './names.ts';
+import { clubText, roundText, shownName } from './names.ts';
 
 export interface WaitCtx {
   t: T;
@@ -65,7 +65,7 @@ export function Who({ ctx, it, i, onToggle, big }: { ctx: WaitCtx; it: WaitItem;
   const body = (
     <>
       {corner}
-      <span className="grow"><b>{e ? entryName(e, athletes) : '?'}</b> <span className="small muted">{e ? clubText(e, athletes) : ''}</span></span>
+      <span className="grow">{shownName(e, athletes) ? <><b>{shownName(e, athletes)}</b> <span className="small muted">{e ? clubText(e, athletes) : ''}</span></> : <b>{e ? clubText(e, athletes) : '?'}</b>}</span>
       <span className={`wchip ${r}`}>{t(READY_KEY[r])}</span>
     </>
   );
@@ -111,7 +111,7 @@ export function WaitAlerts({ ctx, alerts }: { ctx: WaitCtx; alerts: WaitItem[] }
       {alerts.map(it => (
         <div key={`${it.catId}|${it.key}|${it.sides.join(',')}`} className="small">
           <b>{boutNo(it.bout)}</b> {t('schCourt', { n: it.court + 1 })} · {aheadText(t, it, ctx.now)} ·{' '}
-          {it.sides.filter((id, i) => id && it.ready[i] === 'missing').map(id => `${entryName(es.get(id!)!, athletes)}（${clubText(es.get(id!)!, athletes)}）`).join('、')}
+          {it.sides.filter((id, i) => id && it.ready[i] === 'missing').map(id => `${shownName(es.get(id!), athletes)}（${clubText(es.get(id!)!, athletes)}）`).join('、')}
         </div>
       ))}
     </div>

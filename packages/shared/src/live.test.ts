@@ -222,3 +222,19 @@ test('a bout fought out of the planned order (kyorugi before the poomsae are ove
     assert.deepEqual(M.tasks.filter(t => sch.start[t.id] < 0).map(t => t.id), [], `seed ${seed}`);
   }
 });
+
+test('view-only pages get no birth dates, weights or seeds, and no names when they are hidden', async () => {
+  const { publicState } = await import('./public.ts');
+  let s = day(4, 2, 21);
+  s = { ...s, athletes: s.athletes.map(a => ({ ...a, birth: '2015-04-01', weight: 30, rank: '3級', kana: 'たろう', note: 'x' })), seeds: { k0: ['e0'] } };
+  const inside = publicState(s, true);
+  assert.ok(inside.athletes.every(a => a.name && a.club !== undefined && !a.birth && a.weight === null && !a.rank && !a.note));
+  assert.deepEqual(inside.seeds, {});
+  const outside = publicState(s, false);
+  assert.ok(outside.athletes.every(a => a.name === '' && a.kana === ''));
+  // The timetable and the queues come out the same: nothing they need was taken away.
+  const now = buildModel(s, 'd1').start + 1800;
+  const a = dayTimetable(s, 'd1', now)!, b = dayTimetable(outside, 'd1', now)!;
+  assert.deepEqual(a.bouts.map(x => [x.court, x.no, x.start]), b.bouts.map(x => [x.court, x.no, x.start]));
+  assert.deepEqual(courtQueues(s, a, 3).map(q => q.map(x => x.sides)), courtQueues(outside, b, 3).map(q => q.map(x => x.sides)));
+});

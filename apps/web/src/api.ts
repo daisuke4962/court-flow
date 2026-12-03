@@ -2,7 +2,7 @@
 // Every change names the rev it was made from; if someone else changed the tournament first, the
 // server refuses it as stale and sends the current state, which the page then shows.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, CategoriesReply, DevicesReply, ErrorReply, FilesReply, LearnedReply, Push, Refusal, SheetsReply, StaffReply, StateReply } from '@court-flow/shared';
+import type { Action, CategoriesReply, DevicesReply, ErrorReply, FilesReply, LearnedReply, PublicReply, Push, Refusal, SheetsReply, StaffReply, StateReply, TunnelReply } from '@court-flow/shared';
 import { setServerNow } from './clock.ts';
 
 export class ApiError extends Error {
@@ -44,6 +44,8 @@ export const api = {
   learn: (learned: LearnedReply['learned']) => call<LearnedReply>('/api/import/learned', { learned }),
   devices: () => call<DevicesReply>('/api/devices'),
   newKey: () => call<DevicesReply>('/api/devices/newKey', {}),
+  tunnel: () => call<TunnelReply>('/api/tunnel'),
+  setTunnel: (on: boolean) => call<TunnelReply>('/api/tunnel', { on }),
   /** Sends a file's bytes; the server reads Excel or CSV into rows. */
   async readSheet(file: File): Promise<SheetsReply> {
     let res: globalThis.Response;
@@ -157,4 +159,39 @@ export function useStaffTournament(k: string) {
     }
   }, [k, set]);
   return { reply, conn, act, denied };
+}
+
+/**
+ * The tournament for view-only pages (monitors, phones), asked for every few seconds: the server answers
+ * 204 while nothing has changed, and says how often to ask (less often from outside the venue).
+ */
+export function usePublicTournament() {
+  const [reply, setReply] = useState<PublicReply | null>(null);
+  const [conn, setConn] = useState<Connection>('connecting');
+  useEffect(() => {
+    let stopped = false;
+    let timer: number | undefined;
+    let cur: PublicReply | null = null;
+    const ask = async () => {
+      let wait = cur?.poll ?? 5;
+      try {
+        const q = cur ? `?rev=${cur.rev}&file=${encodeURIComponent(cur.file)}` : '';
+        const res = await fetch(`/api/public/state${q}`, { cache: 'no-store' });
+        if (res.status === 200) {
+          cur = await res.json() as PublicReply;
+          setServerNow(cur.now);
+          setReply(cur);
+          wait = cur.poll;
+        } else if (res.status !== 204) throw new Error(String(res.status));
+        setConn('online');
+      } catch {
+        setConn('offline');
+        wait = 5;
+      }
+      if (!stopped) timer = window.setTimeout(ask, wait * 1000);
+    };
+    void ask();
+    return () => { stopped = true; window.clearTimeout(timer); };
+  }, []);
+  return { reply, conn };
 }
