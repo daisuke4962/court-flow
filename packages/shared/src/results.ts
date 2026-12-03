@@ -131,6 +131,20 @@ export function placings(s: State, catId: string): Place[] {
   return out;
 }
 
+/** Whether a category is over: every bout has its result, or every performer their score. */
+export function categoryDone(s: State, catId: string): boolean {
+  const c = s.categories.find(x => x.id === catId);
+  const d = s.draws[catId];
+  if (!c || !d) return false;
+  if (c.format === 'score') {
+    const out = new Set(s.entries.filter(e => e.withdrawn).map(e => e.id));
+    const ids = d.slots.filter((id): id is string => !!id && s.assigned[id] === catId && !out.has(id));
+    return ids.length > 0 && ids.every(id => s.scores[catId]?.[id]);
+  }
+  const cb = categoryBouts(s, catId);
+  return !!cb && cb.bouts.length > 0 && cb.bouts.every(b => b.result);
+}
+
 /** Whether a category has any result (then its draw and format stay as they are). */
 export const hasResults = (s: State, catId: string) =>
   Object.keys(s.results[catId] ?? {}).length > 0 || Object.keys(s.scores[catId] ?? {}).length > 0;

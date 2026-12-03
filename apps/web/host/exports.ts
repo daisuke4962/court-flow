@@ -1,7 +1,8 @@
 // The CSV files: built from the tournament as it stands, downloaded by the browser.
-import { ageOn, entryName, rankLabel, safeFileName, toCsv, type Category, type State } from '@court-flow/shared';
+import { ageOn, entryName, rankLabel, safeFileName, toCsv, type Category, type Entry, type State } from '@court-flow/shared';
 import type { T } from '../src/i18n.ts';
 import { conditionText, FORMAT } from './Categories.tsx';
+import { boutLines, catStatus, memberNames, scoreLines, STATUS_KEY, winners } from './ResultSheets.tsx';
 import { clubText, dateOf, listed, type SheetContext } from './Sheets.tsx';
 
 type Cells = (string | number | null)[];
@@ -74,6 +75,50 @@ export function drawsCsv(x: SheetContext): string {
         t(d.locked ? 'stLocked' : 'stDrawn'),
       ]);
     });
+  }
+  return toCsv(rows);
+}
+
+/** The prize winners (3rd and above) of the given categories, for the awards. */
+export function winnersCsv(x: SheetContext, cats: Category[]): string {
+  const { t } = x;
+  const rows: Cells[] = [[t('colCategory'), t('catEvent'), t('colPlace'), t('colEntry'), t('colClub'), t('colMembers'), t('colStatus')]];
+  for (const c of cats) {
+    const st = t(STATUS_KEY[catStatus(x, c)]);
+    const ws = winners(x, c);
+    if (!ws.length) rows.push([c.name, t(c.event === 'K' ? 'catK' : 'catP'), null, '', '', '', st]);
+    for (const w of ws) rows.push([
+      c.name, t(c.event === 'K' ? 'catK' : 'catP'), w.place, w.e ? entryName(w.e, x.athletes) : '', w.e ? clubText(w.e, x.athletes) : '',
+      w.e ? memberNames(w.e, x) : '', st,
+    ]);
+  }
+  return toCsv(rows);
+}
+
+// Excel reads "2-1" as the 1st of February. Bout numbers go in two columns (court, order), and a score
+// like "2-1" is written with an en dash, which Excel leaves as it is.
+const courtOrder = (no: string): Cells => { const m = /^(\d+)-(\d+)$/.exec(no); return m ? [+m[1], +m[2]] : [null, null]; };
+const notDate = (score: string) => (/^\d+-\d+$/.test(score) ? score.replace('-', '–') : score);
+
+/** Every bout of the given categories with its result; a score category, one row per performer with its place. */
+export function resultsCsv(x: SheetContext, cats: Category[], nos: Map<string, string>): string {
+  const { t } = x;
+  const rows: Cells[] = [[
+    t('colCategory'), t('catEvent'), t('colCourt'), t('colOrderOnCourt'), t('colRound'), t('colBlue'), t('colBlueClub'), t('colRed'), t('colRedClub'),
+    t('colWinner'), t('resMethod'), t('colScoreAny'), t('colPlace'), t('colEnd'),
+  ]];
+  const nm = (e: Entry | undefined) => (e ? entryName(e, x.athletes) : '');
+  const cl = (e: Entry | undefined) => (e ? clubText(e, x.athletes) : '');
+  for (const c of cats) {
+    const ev = t(c.event === 'K' ? 'catK' : 'catP');
+    if (c.format === 'score') {
+      for (const l of scoreLines(x, c)) rows.push([c.name, ev, null, l.order, t('colOrder'), nm(l.e), cl(l.e), '', '', '', '', l.score, l.place, l.end]);
+      continue;
+    }
+    for (const l of boutLines(x, c, nos)) rows.push([
+      c.name, ev, ...courtOrder(l.no), l.round, nm(l.sides[0]), cl(l.sides[0]), nm(l.sides[1]), cl(l.sides[1]), nm(l.winner), l.method, notDate(l.score),
+      null, l.end,
+    ]);
   }
   return toCsv(rows);
 }

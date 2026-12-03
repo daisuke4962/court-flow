@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { categoryBouts, placings, type BoutResult } from './results.ts';
+import { categoryBouts, categoryDone, placings, type BoutResult } from './results.ts';
 import { apply, check, initialState, type Action, type State } from './state.ts';
 import { blankAthlete } from './entries.ts';
 import { blankCategory, type Category } from './categories.ts';
@@ -139,4 +139,22 @@ test('poomsae by score: scores checked, highest first, ties share a place', () =
   s = ok(s, { t: 'score', categoryId: 'c', entryId: ids[2], score: null, at: 0 });
   assert.equal(placings(s, 'c').length, 2);
   assert.ok(check(s, { t: 'drawLocked', categoryId: 'c', locked: false }));
+});
+
+test('a category is over once every bout has a result, or every performer a score', () => {
+  let { s } = cat(5, 'bracket');
+  assert.equal(categoryDone(s, 'c'), false);
+  s = playAll(s);
+  assert.equal(categoryDone(s, 'c'), true);
+  let r = cat(4, 'roundRobin');
+  r.s = playAll(r.s);
+  assert.equal(categoryDone(r.s, 'c'), true);
+  let p = cat(3, 'score');
+  p.s = ok(p.s, { t: 'score', categoryId: 'c', entryId: p.ids[0], score: 7.1, at: 36000 });
+  assert.equal(categoryDone(p.s, 'c'), false);
+  // A withdrawn performer is not waited for.
+  p.s = ok(p.s, { t: 'score', categoryId: 'c', entryId: p.ids[1], score: 7.3, at: 36000 });
+  p.s = { ...p.s, entries: p.s.entries.map(e => (e.id === p.ids[2] ? { ...e, withdrawn: true } : e)) };
+  assert.equal(categoryDone(p.s, 'c'), true);
+  assert.equal(categoryDone(p.s, 'nothing'), false);
 });

@@ -7,6 +7,11 @@ export const METHOD_KEY: Record<Method, Key> = {
   pts: 'methPts', gdp: 'methGdp', sup: 'methSup', rsc: 'methRsc', pun: 'methPun', wdr: 'methWdr', dsq: 'methDsq', wo: 'methWo',
 };
 
+/** Short marks for each way a bout is won, as written on a bracket (points show the score instead). */
+export const METHOD_SHORT: Record<Method, string> = {
+  pts: 'PTF', gdp: 'GDP', sup: 'SUP', rsc: 'RSC', pun: 'PUN', wdr: 'WDR', dsq: 'DSQ', wo: 'W.O.',
+};
+
 /** The club (or clubs, for a pair or team) of an entry. */
 export const clubText = (e: Entry, athletes: Map<string, Athlete>) =>
   [...new Set(e.athleteIds.map(id => athletes.get(id)?.club ?? '').filter(Boolean))].join('・');

@@ -395,6 +395,11 @@ button.who:active{filter:brightness(.95)}
 .cardbtns .field.narrow{width:auto;height:30px;font-size:13px;padding:0 6px}
 .pubbox{gap:6px}
 .bsvg text.bno{font-size:10px;fill:#000;font-weight:700}
+.bsvg line.won{stroke-width:3.2}
+.bsvg text.rnote{font-size:10px;fill:#000}
+.placeline{display:flex;flex-wrap:wrap;gap:1mm 6mm;font-size:11pt;margin:1mm 0}
+.resblock{break-inside:auto}
+.resblock .finalhead .draft{font-size:10pt;vertical-align:middle}
 .ptable .nowrap,.nowrap{white-space:nowrap}
 .courtblock{break-inside:auto}
 .courtblock .finalhead{margin-top:2mm}
