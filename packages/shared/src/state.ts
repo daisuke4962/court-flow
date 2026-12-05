@@ -16,6 +16,7 @@ import { checkDraw, type Draw } from './draw.ts';
 import { checkCertificate, type CertLayout } from './certificate.ts';
 import { categoryBouts, checkArrival, checkResult, checkScore, hasResults, type BoutResult, type PoomsaeScore } from './results.ts';
 import { checkCheckin, type CheckIn } from './reception.ts';
+import { checkAwarded } from './awards.ts';
 
 /** A day's plan: the categories each court takes, in order. The times are worked out from it. */
 export interface Plan {
@@ -105,7 +106,9 @@ export type Action =
    * (null clears it; left out keeps what was there). `allow` is HQ letting a weight outside the
    * category stand, or taking that back; a new weight clears it. `at` as in BoutResult.
    */
-  | { t: 'checkin'; dayId: string; athleteId: string; here: boolean; at: number; kg?: number | null; allow?: boolean };
+  | { t: 'checkin'; dayId: string; athleteId: string; here: boolean; at: number; kg?: number | null; allow?: boolean }
+  /** A category's medals have been handed out (done), or that is taken back. `at` as in BoutResult. */
+  | { t: 'awarded'; categoryId: string; done: boolean; at: number };
 
 export interface State {
   settings: Settings;
@@ -133,10 +136,12 @@ export interface State {
   certificate: CertLayout | null;
   /** Day id -> athlete id -> when they came to reception, and their weight. */
   checkins: Record<string, Record<string, CheckIn>>;
+  /** Category id -> when its medals were handed out. */
+  awarded: Record<string, number>;
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {} };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {}, awarded: {} };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -293,6 +298,10 @@ export function check(s: State, a: Action): Refusal | null {
       const why = checkScore(s, a.categoryId, a.entryId, a.score, a.at);
       return why === 'category' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
     }
+    case 'awarded': {
+      const why = checkAwarded(s, a.categoryId, a.done, a.at);
+      return why === 'category' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
+    }
     case 'checkin': {
       const why = checkCheckin(s, a.dayId, a.athleteId, a.here, a.at, a.kg, a.allow);
       return why === 'day' || why === 'athlete' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
@@ -421,9 +430,9 @@ function tidy(s: State): State {
   }
   if (plansChanged) out = { ...out, plans };
   // Results go with their category.
-  if ([out.results, out.scores, out.arrivals].some(r => Object.keys(r).some(id => !cs.has(id)))) {
+  if ([out.results, out.scores, out.arrivals, out.awarded].some(r => Object.keys(r).some(id => !cs.has(id)))) {
     const keep = <V>(r: Record<string, V>) => Object.fromEntries(Object.entries(r).filter(([id]) => cs.has(id)));
-    out = { ...out, results: keep(out.results), scores: keep(out.scores), arrivals: keep(out.arrivals) };
+    out = { ...out, results: keep(out.results), scores: keep(out.scores), arrivals: keep(out.arrivals), awarded: keep(out.awarded) };
   }
   // Reception records go with their day and their athlete.
   const athleteIds = new Set(out.athletes.map(a => a.id));
@@ -496,6 +505,11 @@ function applyRaw(s: State, a: Action): State {
       const arrivals = { ...s.arrivals, [a.categoryId]: cat };
       if (!Object.keys(cat).length) delete arrivals[a.categoryId];
       return { ...s, arrivals };
+    }
+    case 'awarded': {
+      const awarded = { ...s.awarded };
+      if (a.done) awarded[a.categoryId] = a.at; else delete awarded[a.categoryId];
+      return { ...s, awarded };
     }
     case 'checkin': {
       const day = { ...s.checkins[a.dayId] };

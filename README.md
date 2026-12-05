@@ -44,6 +44,7 @@
 - **会場モニター**は「端末と画面」の「開く」で表示します。パソコンに2台目の画面（プロジェクターやテレビ）がつながっていれば、そちらに全画面で出ます。F11 で全画面の切り替え、Esc で戻ります。別のパソコンやテレビのブラウザで表示することもできます。
 - 待機所の画面と本部の「試合と結果」では、来ていない選手を **🔊 呼び出し** で読み上げられます（Windows の音声を使います）。
 - 遅れが大きくなったら「タイムスケジュール」で組み直しの案を見られます。
+- **表彰**：カテゴリが終わると「表彰」に入賞者が出ます（先に終わった順）。表彰の係は端末の「呼び出し」で入賞者を呼び、「発表」で3位から順に読み上げ、メダルを渡したら「表彰済み」を押します。本部の「表彰」からは、そのカテゴリの賞状だけをすぐ印刷できます。要るメダルの数（全体・渡した・これから）も出ます。
 - 終わったら「印刷・書き出し」で入賞者・試合結果・**賞状**を印刷し、CSV に保存します。
 
 ### 印刷について
@@ -80,7 +81,7 @@ Court Flow runs an open taekwondo tournament from one PC at the venue: entries, 
 
 **Before the day,** work down the menu on the left (how the timetable is made automatically: [docs/timetable.md](docs/timetable.md#english-summary)): tournament settings, entries, categories, draws, timetable, devices and screens (QR codes and role cards for each court and the waiting area), print and export. Use "Tournament records" → "Practice tournament" to rehearse with the staff on a copy; the real record does not change.
 
-**On the day,** set up the USB backup ("Tournament records"), hand out the role cards, record arrivals at reception (and weights, where the tournament weighs in: a weight outside its category goes to HQ, who moves the competitor or lets it stand; weigh-in is off unless turned on in the settings), and open the venue monitors from "Devices and screens" (they go full screen on a second display; F11 toggles). Competitors who have not arrived can be called aloud with 🔊 Call.
+**On the day,** set up the USB backup ("Tournament records"), hand out the role cards, record arrivals at reception (and weights, where the tournament weighs in: a weight outside its category goes to HQ, who moves the competitor or lets it stand; weigh-in is off unless turned on in the settings), hand awards out from the Awards page (each category that is over, with calling the winners, reading the places aloud, its certificates and a count of medals), and open the venue monitors from "Devices and screens" (they go full screen on a second display; F11 toggles). Competitors who have not arrived can be called aloud with 🔊 Call.
 
 **Printing** in the app makes a PDF and opens it in the PDF viewer, where it can be checked, printed or kept (menu: Printed PDFs). For certificates on pre-printed paper, print the test page with the scale first, and always print at **actual size (100%)**.
 

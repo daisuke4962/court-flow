@@ -15,14 +15,16 @@ import { METHOD_KEY } from '../src/names.ts';
 import { ItemHead, WaitBoard, Who, type WaitCtx } from '../src/Waiting.tsx';
 import { useCaller } from '../src/Announce.tsx';
 import { ReceptionBoard } from '../src/Reception.tsx';
+import { AwardsBoard } from '../src/Awards.tsx';
 
-type Role = { court: number } | 'waiting' | 'reception';
+type Role = { court: number } | 'waiting' | 'reception' | 'awards';
 
 const params = new URLSearchParams(location.search);
 const KEY = params.get('k') ?? '';
 const roleFromUrl = (): Role | null => {
   if (params.get('view') === 'waiting') return 'waiting';
   if (params.get('view') === 'reception') return 'reception';
+  if (params.get('view') === 'awards') return 'awards';
   const c = Number(params.get('court'));
   return Number.isInteger(c) && c >= 1 && c <= 20 ? { court: c - 1 } : null;
 };
@@ -31,7 +33,7 @@ const saveRole = (r: Role | null) => {
   const q = new URLSearchParams(location.search);
   q.delete('court');
   q.delete('view');
-  if (r === 'waiting' || r === 'reception') q.set('view', r);
+  if (r === 'waiting' || r === 'reception' || r === 'awards') q.set('view', r);
   else if (r) q.set('court', String(r.court + 1));
   history.replaceState(null, '', `${location.pathname}?${q}`);
 };
@@ -49,7 +51,7 @@ export function Staff() {
   const day = s ? s.days.find(d => d.id === dayId) ?? runningDay(s) : null;
 
   const recTitle = s?.settings.weighIn && s.settings.events !== 'P' ? t('staffReceptionWeigh') : t('staffReception');
-  const title = role === 'waiting' ? t('staffWaiting') : role === 'reception' ? recTitle : role ? t('schCourt', { n: role.court + 1 }) : t('staffTitle');
+  const title = role === 'waiting' ? t('staffWaiting') : role === 'reception' ? recTitle : role === 'awards' ? t('staffAwards') : role ? t('schCourt', { n: role.court + 1 }) : t('staffTitle');
   return (
     <div className="staff">
       <header className="topbar">
@@ -80,6 +82,7 @@ export function Staff() {
                 {Array.from({ length: day.courts }, (_, c) => <button key={c} className="btn big" onClick={() => setRole({ court: c })}>{t('schCourt', { n: c + 1 })}</button>)}
                 <button className="btn big" onClick={() => setRole('waiting')}>{t('staffWaiting')}</button>
                 <button className="btn big" onClick={() => setRole('reception')}>{recTitle}</button>
+                <button className="btn big" onClick={() => setRole('awards')}>{t('staffAwards')}</button>
               </div>
             </div>
           ) : (
@@ -127,6 +130,15 @@ function DayView({ t, s, day, now, role, act }: {
         {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
         <p className="help">{t(set.weighIn && set.events !== 'P' ? 'recHelpWeigh' : 'recHelp')}</p>
         <ReceptionBoard t={t} s={s} day={day} send={a => send(a)} />
+      </>
+    );
+  }
+  if (role === 'awards') {
+    return (
+      <>
+        {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
+        <p className="help">{t('awHelp')}</p>
+        <AwardsBoard t={t} s={s} day={day} send={a => send(a)} />
       </>
     );
   }

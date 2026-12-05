@@ -2,8 +2,9 @@
 // has no print preview); in a browser it is the browser's own print, with its preview.
 type Desktop = { print: (name: string) => Promise<void> };
 
-export function printPage(name: string) {
+/** Prints the page; the promise ends once the PDF is made (desktop) or the print dialog is closed. */
+export async function printPage(name: string): Promise<void> {
   const desktop = (window as unknown as { courtFlowDesktop?: Desktop }).courtFlowDesktop;
-  if (desktop) void desktop.print(name);
+  if (desktop) await desktop.print(name);
   else window.print();
 }

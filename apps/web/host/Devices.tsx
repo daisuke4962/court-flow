@@ -39,6 +39,7 @@ export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
     ...Array.from({ length: courts }, (_, c) => ({ title: t('schCourt', { n: c + 1 }), q: `&court=${c + 1}`, help: t('devCourtHelp') })),
     { title: t('staffWaiting'), q: '&view=waiting', help: t('devWaitingHelp') },
     { title: t(s.settings.weighIn && s.settings.events !== 'P' ? 'staffReceptionWeigh' : 'staffReception'), q: '&view=reception', help: t('devReceptionHelp') },
+    { title: t('staffAwards'), q: '&view=awards', help: t('devAwardsHelp') },
   ];
   const viewUrl = d && host ? `http://${host}:${d.port}/view/` : '';
   const monitors = [{ title: t('monAll'), q: '?screen=all' }, ...Array.from({ length: courts }, (_, c) => ({ title: t('monCourt', { n: c + 1 }), q: `?screen=court&court=${c + 1}` }))];
@@ -83,6 +84,7 @@ export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
           ...Array.from({ length: courts }, (_, c): CardRole => ({ kind: 'court', court: c, url: url(`&court=${c + 1}`) })),
           { kind: 'waiting', url: url('&view=waiting') },
           { kind: 'reception', url: url('&view=reception') },
+          { kind: 'awards', url: url('&view=awards') },
           { kind: 'hq' },
         ]} />
       )}

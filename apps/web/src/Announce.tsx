@@ -9,7 +9,7 @@ import { clubText, roundText } from './names.ts';
 import type { WaitCtx } from './Waiting.tsx';
 
 /** How a name is read: the furigana in Japanese (the kanji may be read wrongly), else the name. */
-function reading(e: Entry, athletes: Map<string, Athlete>, ja: boolean): string {
+export function reading(e: Entry, athletes: Map<string, Athlete>, ja: boolean): string {
   const one = (id: string) => {
     const a = athletes.get(id);
     if (!a) return '';
@@ -110,10 +110,10 @@ function say(text: string, v: SpeechSynthesisVoice | undefined, rate: number, la
 }
 
 /**
- * A caller for a page: `call(ctx, it)` reads a bout's call aloud; `bar` shows the words being read, with
+ * A caller for a page: `call(ctx, it)` reads a bout's call aloud, `speak(words)` any other words; `bar` shows the words being read, with
  * again and stop, and the voice settings. Calling again while one is being read replaces it.
  */
-export function useCaller(t: T): { call: (ctx: WaitCtx, it: WaitItem) => void; bar: ReactNode } {
+export function useCaller(t: T): { call: (ctx: WaitCtx, it: WaitItem) => void; speak: (words: string) => void; bar: ReactNode } {
   const lang = typeof document !== 'undefined' && document.documentElement.lang === 'en' ? 'en' : 'ja';
   const voices = useVoices(lang);
   const [set, setSet] = useState<VoiceSettings>(loadSettings);
@@ -162,5 +162,5 @@ export function useCaller(t: T): { call: (ctx: WaitCtx, it: WaitItem) => void; b
       )}
     </div>
   );
-  return { call: (ctx, it) => { void play(callText(ctx, it)); }, bar };
+  return { call: (ctx, it) => { void play(callText(ctx, it)); }, speak: words => { void play(words); }, bar };
 }

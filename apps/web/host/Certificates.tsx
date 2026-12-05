@@ -126,6 +126,20 @@ function CertPage({ L, vals, test, bg, labels, onDown, pageRef }: {
   );
 }
 
+/** Categories' certificates as pages with the saved layout, for printing from elsewhere (the awards page). */
+export function CertSheets({ x, cats }: { x: SheetContext; cats: Category[] }) {
+  const L = certLayoutOf(x);
+  const [pw, ph] = paperSize(L);
+  return (
+    <>
+      <style>{`@page{size:${pw}mm ${ph}mm;margin:0}`}</style>
+      <div className="printroot certroot">
+        {certItems(x, cats, L).map(it => <CertPage key={it.key} L={L} vals={values(L, it, x.s.settings.name)} />)}
+      </div>
+    </>
+  );
+}
+
 const FIELD_KEY: Record<CertFieldKey, Key> = {
   title: 'certFTitle', place: 'certFPlace', category: 'certFCategory', name: 'certFName', club: 'certFClub',
   body: 'certFBody', date: 'certFDate', tournament: 'certFTournament', signer: 'certFSigner',

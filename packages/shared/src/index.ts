@@ -14,3 +14,4 @@ export * from './waiting.ts';
 export * from './public.ts';
 export * from './certificate.ts';
 export * from './reception.ts';
+export * from './awards.ts';

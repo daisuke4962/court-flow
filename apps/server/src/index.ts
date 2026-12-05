@@ -170,8 +170,9 @@ app.post('/api/staff/act', (req, res) => {
   if (!keyOk(body?.k)) return fail(res, 403, 'forbidden');
   const a = body.action;
   if (!a || typeof a !== 'object' || !(STAFF_ACTIONS as readonly string[]).includes(a.t)) return fail(res, 400, 'badRequest');
-  // Marking who has come (at the waiting area or at reception) is every device's job; results may be HQ's alone.
-  const marking = a.t === 'arrived' || a.t === 'checkin';
+  // Marking who has come (at the waiting area or at reception) and which awards are given is every
+  // device's job; results may be HQ's alone.
+  const marking = a.t === 'arrived' || a.t === 'checkin' || a.t === 'awarded';
   // Letting a weight outside its category stand is HQ's decision.
   if (a.t === 'checkin' && a.allow !== undefined) return fail(res, 403, 'hqOnly', { reply: staffReply() });
   if (!marking && state.settings.resultEntry === 'hq') return fail(res, 403, 'hqOnly', { reply: staffReply() });

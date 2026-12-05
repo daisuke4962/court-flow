@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { clock, receptionCounts, receptionRows } from '@court-flow/shared';
+import { awaitingAward, clock, receptionCounts, receptionRows } from '@court-flow/shared';
 import { api, useTournament } from '../src/api.ts';
 import { nowSec, runningDay, setPracticeOffset, useClock } from '../src/clock.ts';
 import { LANG_NAMES, useLang, type Key, type Lang } from '../src/i18n.ts';
@@ -14,8 +14,9 @@ import { SchedulePage } from './Schedule.tsx';
 import { ResultsPage } from './Results.tsx';
 import { DevicesPage } from './Devices.tsx';
 import { ReceptionPage } from './Reception.tsx';
+import { AwardsPage } from './Awards.tsx';
 
-type Page = 'settings' | 'entries' | 'categories' | 'draw' | 'schedule' | 'reception' | 'results' | 'devices' | 'print';
+type Page = 'settings' | 'entries' | 'categories' | 'draw' | 'schedule' | 'reception' | 'results' | 'awards' | 'devices' | 'print';
 const PAGES: { id: Page; label: Key; ready: boolean }[] = [
   { id: 'settings', label: 'navSettings', ready: true },
   { id: 'entries', label: 'navEntries', ready: true },
@@ -24,6 +25,7 @@ const PAGES: { id: Page; label: Key; ready: boolean }[] = [
   { id: 'schedule', label: 'navSchedule', ready: true },
   { id: 'reception', label: 'navReception', ready: true },
   { id: 'results', label: 'navResults', ready: true },
+  { id: 'awards', label: 'navAwards', ready: true },
   { id: 'devices', label: 'navDevices', ready: true },
   { id: 'print', label: 'navPrint', ready: true },
 ];
@@ -56,7 +58,10 @@ export function App() {
     try { setDirty(false); tour.set(await api.openFile(practice.of)); } catch { alert(t('diskFailed')); }
   };
   // Weights outside their category on the day under way, until HQ deals with them.
-  const offWeights = r && r.state.settings.weighIn ? receptionCounts(receptionRows(r.state, runningDay(r.state).id)).off : 0;
+  const today = r ? runningDay(r.state) : null;
+  const offWeights = r && today && r.state.settings.weighIn ? receptionCounts(receptionRows(r.state, today.id)).off : 0;
+  // Categories over and waiting for their award, that day.
+  const toAward = r && today ? awaitingAward(r.state, r.state.categories.filter(c => (c.dayId || r.state.days[0].id) === today.id)).length : 0;
   const go = (p: Page) => {
     if (p !== page && dirty && !confirm(t('unsaved'))) return;
     setDirty(false);
@@ -91,7 +96,8 @@ export function App() {
           {PAGES.map(p => (
             <button key={p.id} className={`navbtn${page === p.id ? ' on' : ''}`} onClick={() => go(p.id)}>
               {t(p.label)}
-              {p.id === 'reception' && offWeights > 0 && <span className="warn-dot" title={t('recCountOff', { n: offWeights })}>{offWeights}</span>}
+              {p.id === 'reception' && offWeights > 0 && <span className="warn-dot bad" title={t('recCountOff', { n: offWeights })}>{offWeights}</span>}
+              {p.id === 'awards' && toAward > 0 && <span className="warn-dot" title={t('awWaiting', { n: toAward })}>{toAward}</span>}
             </button>
           ))}
         </nav>
@@ -104,6 +110,7 @@ export function App() {
             : page === 'schedule' ? <SchedulePage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'reception' ? <ReceptionPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'results' ? <ResultsPage key={r.file} t={t} reply={r} act={tour.act} />
+            : page === 'awards' ? <AwardsPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'devices' ? <DevicesPage key={r.file} t={t} reply={r} />
             : page === 'print' ? <PrintPage key={r.file} t={t} reply={r} act={tour.act} onDirty={setDirty} />
             : <p className="muted">{t('later')}</p>}

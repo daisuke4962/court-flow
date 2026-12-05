@@ -477,6 +477,23 @@ button.tag{cursor:pointer}
 .recweigh{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .kgfield{width:7em}
 .recextra{gap:6px}
-.navbtn .warn-dot{margin-left:6px;background:var(--bad)}
+.navbtn .warn-dot{margin-left:6px}
+.warn-dot.bad{background:var(--bad)}
 .recok{white-space:nowrap}
 .recrow .grow{white-space:normal;min-width:0}
+
+/* awards */
+.awards{display:flex;flex-direction:column;gap:10px}
+.awmedals{gap:6px}
+.awcard{border:1px solid var(--line);border-radius:10px;background:#fff;padding:12px;display:flex;flex-direction:column;gap:8px}
+.awcat{font-size:16px}
+.awplaces{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.awplaces li{display:flex;gap:10px;align-items:baseline;padding:6px 8px;border-radius:6px;background:var(--soft)}
+.awplaces li.p1{background:#fff4c9}
+.awplaces li.p2{background:#eef1f5}
+.awplaces li.p3{background:#f7e9dd}
+.awplace{font-weight:800;min-width:3em}
+.awbtns{gap:6px}
+.awgiven{padding:4px 0;border-top:1px solid var(--line)}
+.awprint{display:none}
+@media print{.awprint{display:block}}
