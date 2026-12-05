@@ -1,7 +1,7 @@
 {
   "name": "@court-flow/desktop",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Court Flow: the organiser's program, packaged so it runs without Node.",
   "main": "build/main.cjs",
   "scripts": {
