@@ -1205,6 +1205,22 @@ const ja = {
   crResult: '結果',
   csvClubResults: '所属別の結果',
   fileClubResults: '所属別の結果',
+  // carried times
+  ctButton: '前の大会の実績から合わせる',
+  ctButtonHelp: '前の大会で実際にかかった時間を、ここの時間に使えます。',
+  ctTitle: '前の大会の実績から合わせる',
+  ctHelp: '大会を選ぶと、結果が入った時刻から、1試合・1人に実際どれくらいかかったかを出します。予定表どおりに進めた大会ほど確かです。',
+  ctThis: 'この大会',
+  ctNone: 'この大会は結果が少ないので、時間を出せません。',
+  ctBout: '1試合：予定 {plan} → 実際 約 {real}（{n}試合の間隔から）',
+  ctSlack: '止まっている時間の割合：{from}% → {to}%',
+  ctBoutHere: 'この大会の試合の形で 1試合 {was} → {t}',
+  ctPoomsae: '1人：予定 {plan} → 実際 約 {real}（{n}回の間隔から）',
+  ctPoomsaeHere: 'この大会では 1人 {was} → {t}',
+  ctNote: '昼休みや、まとめて入力した結果の間隔は外しています。「使う」を押すと下の欄に入ります。保存するまでは変わりません。',
+  ctUse: '使う',
+  ctCappedLow: '試合のラウンドと休憩だけの時間より短く終わっています（棄権や RSC が多かったか、結果をまとめて入れたためかもしれません）。割合は 0% にしました。',
+  ctCappedHigh: '止まっている時間が試合の時間の2倍を超えています。割合は上限の 100% にしました。',
 };
 
 export type Dict = typeof ja;
@@ -2396,6 +2412,22 @@ const en: Dict = {
   crResult: 'Result',
   csvClubResults: 'Results by club',
   fileClubResults: 'results_by_club',
+  // carried times
+  ctButton: 'Take times from an earlier tournament',
+  ctButtonHelp: 'Use how long things really took last time for the times here.',
+  ctTitle: 'Times from an earlier tournament',
+  ctHelp: 'Pick a tournament to see how long a bout or a performer really took, from when its results came in. The closer it kept to its plan, the better the figure.',
+  ctThis: 'this tournament',
+  ctNone: 'This tournament has too few results to tell.',
+  ctBout: 'A bout: planned {plan}, really about {real} (from {n} gaps between bouts)',
+  ctSlack: 'Share of stoppages: {from}% → {to}%',
+  ctBoutHere: 'With the bouts of this tournament: {was} → {t}',
+  ctPoomsae: 'A performer: planned {plan}, really about {real} (from {n} gaps)',
+  ctPoomsaeHere: 'Here: {was} → {t} a performer',
+  ctNote: 'Lunch and results entered all at once are left out. "Use" puts the figures in the fields below; nothing changes until you save.',
+  ctUse: 'Use',
+  ctCappedLow: 'The bouts ended sooner than their rounds and breaks alone (many withdrawals or RSCs, or results entered together). The share is set to 0%.',
+  ctCappedHigh: 'Stoppages took more than twice the fighting time. The share is set to the most, 100%.',
 };
 
 export type Lang = 'ja' | 'en';

@@ -280,6 +280,42 @@ export const PACE_MIN_SAMPLES = 4;
  * kept within 0.7 to 1.5.
  */
 function paceOf(M: Model, orders: number[][]): Pace {
+  const ratios = paceRatios(M, orders);
+  const med = (xs: number[]) => {
+    if (xs.length < PACE_MIN_SAMPLES) return 1;
+    return Math.min(1.5, Math.max(0.7, median(xs)));
+  };
+  return { K: med(ratios.K), P: med(ratios.P), nK: ratios.K.length, nP: ratios.P.length };
+}
+
+/** The middle value, to two places (1 for none). */
+function median(xs: number[]): number {
+  if (!xs.length) return 1;
+  const v = [...xs].sort((a, b) => a - b);
+  const m = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
+  return Math.round(m * 100) / 100;
+}
+
+/**
+ * The pace a tournament kept over all its days with a plan and results (for the next one's times): per
+ * event, the median gap against the plan as above, not kept within bounds, and how many gaps.
+ */
+export function measuredPace(s: State): Pace {
+  const all: Record<'K' | 'P', number[]> = { K: [], P: [] };
+  for (const d of s.days) {
+    const plan = s.plans[d.id];
+    if (!plan) continue;
+    const M = buildModel(s, d.id);
+    if (!M.done.some(x => x >= 0)) continue;
+    const r = paceRatios(M, toOrders(M, plan.courts));
+    all.K.push(...r.K);
+    all.P.push(...r.P);
+  }
+  return { K: median(all.K), P: median(all.P), nK: all.K.length, nP: all.P.length };
+}
+
+/** Each gap between results on a court against the same gap in the plan, per event. */
+function paceRatios(M: Model, orders: number[][]): Record<'K' | 'P', number[]> {
   const { tasks, done } = M;
   const base = decode({ ...M, done: done.map(() => -1), now: -1 }, orders);
   const byCourt = new Map<number, Task[]>();
@@ -297,13 +333,7 @@ function paceOf(M: Model, orders: number[][]): Pace {
       if (r >= 0.3 && r <= 3) ratios[ts[i].kind].push(r);
     }
   }
-  const med = (xs: number[]) => {
-    if (xs.length < PACE_MIN_SAMPLES) return 1;
-    const v = [...xs].sort((a, b) => a - b);
-    const m = v.length % 2 ? v[(v.length - 1) / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
-    return Math.min(1.5, Math.max(0.7, Math.round(m * 100) / 100));
-  };
-  return { K: med(ratios.K), P: med(ratios.P), nK: ratios.K.length, nP: ratios.P.length };
+  return ratios;
 }
 
 /** The least time a category takes alone on a court (from the benchmark). */

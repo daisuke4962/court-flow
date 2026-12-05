@@ -19,6 +19,8 @@ const PROBLEM: Record<Problem['code'], Key> = {
  * being edited, the draft follows the server; while something is, a change from another window is
  * pointed out rather than taken over the edits.
  */
+import { CarryTimes } from './CarryTimes.tsx';
+
 export function SettingsPage({ t, reply, act, onDirty }: {
   t: T;
   reply: StateReply;
@@ -30,6 +32,7 @@ export function SettingsPage({ t, reply, act, onDirty }: {
   const [baseRev, setBaseRev] = useState(reply.rev);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [carry, setCarry] = useState(false);
 
   const dirty = !same(draft, server);
   useEffect(() => { onDirty(dirty); }, [dirty, onDirty]);
@@ -218,6 +221,11 @@ export function SettingsPage({ t, reply, act, onDirty }: {
       </Section>
 
       <Section title={t('secTimes')} help={t('timesHelp')}>
+        <div className="row">
+          <button className="btn sm" onClick={() => setCarry(true)}>{t('ctButton')}</button>
+          <span className="small muted">{t('ctButtonHelp')}</span>
+        </div>
+        {carry && <CarryTimes t={t} settings={s} onUse={setS} onClose={() => setCarry(false)} />}
         {s.events !== 'P' && (
           <div className="subcard">
             <b>{t('bout')}</b>

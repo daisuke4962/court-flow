@@ -12,9 +12,9 @@ import QRCode from 'qrcode';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  apply, check, FIELDS, freshChecklist, initialState, publicState, replay, STAFF_ACTIONS, staffState,
+  apply, carriedTimes, check, FIELDS, freshChecklist, initialState, publicState, replay, STAFF_ACTIONS, staffState,
   type Action, type ActRequest, type DevicesReply, type PublicReply, type StaffActRequest, type StaffReply, type TunnelReply, type CategoriesReply, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
-  type SheetsReply, type State, type StateReply, type ImportRecordReply,
+  type SheetsReply, type State, type StateReply, type TimingReply, type ImportRecordReply,
 } from '@court-flow/shared';
 import { Store, lastName, readOther } from './store.ts';
 import { Backup, drives } from './backup.ts';
@@ -294,6 +294,15 @@ app.get('/api/files/categories', (req, res) => {
   if (!actions) return fail(res, 404, 'notFound');
   const { state: st } = replay(actions);
   res.json({ categories: st.categories, days: st.days } satisfies CategoriesReply);
+});
+
+/** How long bouts really took at a tournament (this one, or an earlier one), for the next one's times. */
+app.get('/api/files/timing', (req, res) => {
+  const name = String(req.query.file ?? '');
+  if (name === store.name) return res.json({ times: carriedTimes(state) } satisfies TimingReply);
+  const actions = readOther(DATA_DIR, name);
+  if (!actions) return fail(res, 404, 'notFound');
+  res.json({ times: carriedTimes(replay(actions).state) } satisfies TimingReply);
 });
 
 app.post('/api/files/open', (req, res) => {

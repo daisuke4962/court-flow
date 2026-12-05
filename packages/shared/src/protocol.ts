@@ -2,6 +2,7 @@
 //   GET  /api/state                -> StateReply
 //   POST /api/act    ActRequest    -> StateReply | ErrorReply (409 when someone else changed it first)
 //   GET  /api/files                -> FilesReply
+//   GET  /api/files/timing?file=   -> TimingReply
 //   POST /api/files/new  { keepSettings }
 //   POST /api/files/open { file }
 //   POST /api/import/read?name=<file name>  (the file's bytes)  -> SheetsReply
@@ -24,6 +25,7 @@
 //
 // View-only pages (monitors, phones; from this PC, the venue's network or the outside link):
 //   GET  /api/public/state?rev=&file=  -> PublicReply, or 204 while the tournament has not changed
+import type { CarriedTimes } from './timing.ts';
 import type { Action, Refusal, State } from './state.ts';
 import type { Field } from './import.ts';
 import type { Category } from './categories.ts';
@@ -81,6 +83,8 @@ export interface LearnedReply { learned: Record<string, Field> }
 
 /** GET /api/files/categories?file=<record>: another tournament's categories and days. */
 export interface CategoriesReply { categories: Category[]; days: Day[] }
+/** How long bouts and performances really took at a tournament (see timing.ts). */
+export interface TimingReply { times: CarriedTimes }
 
 export interface FileInfo { file: string; name: string; startedAt: string; current: boolean; practice?: boolean }
 export interface FilesReply { files: FileInfo[] }

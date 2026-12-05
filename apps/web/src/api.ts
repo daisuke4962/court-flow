@@ -2,7 +2,7 @@
 // Every change names the rev it was made from; if someone else changed the tournament first, the
 // server refuses it as stale and sends the current state, which the page then shows.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, BackupDrive, BackupReply, CategoriesReply, ImportRecordReply, DevicesReply, ErrorReply, FilesReply, LearnedReply, PublicReply, Push, Refusal, SheetsReply, StaffReply, StateReply, TunnelReply } from '@court-flow/shared';
+import type { Action, BackupDrive, BackupReply, CategoriesReply, ImportRecordReply, DevicesReply, ErrorReply, FilesReply, LearnedReply, PublicReply, Push, Refusal, SheetsReply, StaffReply, StateReply, TimingReply, TunnelReply } from '@court-flow/shared';
 import { setServerNow } from './clock.ts';
 
 export class ApiError extends Error {
@@ -39,6 +39,7 @@ export const api = {
   files: () => call<FilesReply>('/api/files'),
   newFile: (keepSettings: boolean) => call<StateReply>('/api/files/new', { keepSettings }),
   openFile: (file: string) => call<StateReply>('/api/files/open', { file }),
+  timingOf: (file: string) => call<TimingReply>(`/api/files/timing?file=${encodeURIComponent(file)}`),
   categoriesOf: (file: string) => call<CategoriesReply>(`/api/files/categories?file=${encodeURIComponent(file)}`),
   learned: () => call<LearnedReply>('/api/import/learned'),
   learn: (learned: LearnedReply['learned']) => call<LearnedReply>('/api/import/learned', { learned }),
