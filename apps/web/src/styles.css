@@ -527,3 +527,13 @@ button.tag{cursor:pointer}
 .clsheet li{display:flex;gap:3mm;align-items:center;padding:1.5mm 0;border-bottom:.2mm solid #ccc}
 .clsheet .box{display:inline-flex;width:4.5mm;height:4.5mm;border:.3mm solid #333;align-items:center;justify-content:center;font-size:3.5mm}
 @media print{.clprint{display:block}}
+
+/* incidents */
+.incform .inl{display:flex;align-items:center;gap:8px}
+.incform .stack{display:flex;flex-direction:column;gap:4px}
+.incchips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}
+.incfound{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.inclist{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.inccard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.incprint{display:none}
+@media print{.incprint{display:block}}

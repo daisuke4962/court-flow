@@ -17,8 +17,10 @@ import { ReceptionPage } from './Reception.tsx';
 import { AwardsPage } from './Awards.tsx';
 import { CallsBar, MessagesDialog } from './Messages.tsx';
 import { ChecklistPage, type ChecklistGo } from './Checklist.tsx';
+import { IncidentDialog, IncidentsPage, newIncident } from './Incidents.tsx';
+import type { Incident } from '@court-flow/shared';
 
-type Page = 'settings' | 'checklist' | 'entries' | 'categories' | 'draw' | 'schedule' | 'reception' | 'results' | 'awards' | 'devices' | 'print';
+type Page = 'settings' | 'checklist' | 'entries' | 'categories' | 'draw' | 'schedule' | 'reception' | 'results' | 'awards' | 'incidents' | 'devices' | 'print';
 const PAGES: { id: Page; label: Key; ready: boolean }[] = [
   { id: 'settings', label: 'navSettings', ready: true },
   { id: 'checklist', label: 'navChecklist', ready: true },
@@ -29,6 +31,7 @@ const PAGES: { id: Page; label: Key; ready: boolean }[] = [
   { id: 'reception', label: 'navReception', ready: true },
   { id: 'results', label: 'navResults', ready: true },
   { id: 'awards', label: 'navAwards', ready: true },
+  { id: 'incidents', label: 'navIncidents', ready: true },
   { id: 'devices', label: 'navDevices', ready: true },
   { id: 'print', label: 'navPrint', ready: true },
 ];
@@ -39,6 +42,7 @@ export function App() {
   const [page, setPage] = useState<Page>(() => PAGES.find(p => location.hash.split('-')[0] === `#${p.id}`)?.id ?? 'settings');
   const [records, setRecords] = useState(false);
   const [messages, setMessages] = useState(false);
+  const [incident, setIncident] = useState<Incident | null>(null);
   const [backup, setBackup] = useBackup();
   // A page with unsaved edits says so here, so the app can warn before they are lost.
   const [dirty, setDirty] = useState(false);
@@ -96,7 +100,7 @@ export function App() {
       )}
       {tour.conn === 'offline' && <div className="banner err">{t('offline')}</div>}
       {r && r.skipped > 0 && <div className="banner warn">{t('skippedWarn', { n: r.skipped })}</div>}
-      {r && <CallsBar t={t} s={r.state} now={now} act={tour.act} />}
+      {r && <CallsBar t={t} s={r.state} now={now} act={tour.act} onRecord={c => setIncident(newIncident(r.state, c))} />}
       <div className="layout">
         <nav className="side">
           {PAGES.map(p => (
@@ -121,11 +125,13 @@ export function App() {
             : page === 'reception' ? <ReceptionPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'results' ? <ResultsPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'awards' ? <AwardsPage key={r.file} t={t} reply={r} act={tour.act} />
+            : page === 'incidents' ? <IncidentsPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'devices' ? <DevicesPage key={r.file} t={t} reply={r} />
             : page === 'print' ? <PrintPage key={r.file} t={t} reply={r} act={tour.act} onDirty={setDirty} />
             : <p className="muted">{t('later')}</p>}
         </main>
       </div>
+      {incident && r && <IncidentDialog t={t} s={r.state} start={incident} act={tour.act} onClose={() => setIncident(null)} />}
       {messages && r && <MessagesDialog t={t} s={r.state} act={tour.act} onClose={() => setMessages(false)} />}
       {records && (
         <Records

@@ -12,7 +12,7 @@ import QRCode from 'qrcode';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  apply, check, FIELDS, freshChecklist, initialState, publicState, replay, STAFF_ACTIONS,
+  apply, check, FIELDS, freshChecklist, initialState, publicState, replay, STAFF_ACTIONS, staffState,
   type Action, type ActRequest, type DevicesReply, type PublicReply, type StaffActRequest, type StaffReply, type TunnelReply, type CategoriesReply, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
   type SheetsReply, type State, type StateReply, type ImportRecordReply,
 } from '@court-flow/shared';
@@ -151,7 +151,7 @@ app.post('/api/act', (req: Request, res: Response) => {
   broadcast();
 });
 
-const staffReply = (): StaffReply => ({ ...reply(), now: secondsNow() });
+const staffReply = (): StaffReply => ({ ...reply(), state: staffState(state), now: secondsNow() });
 
 app.get('/api/staff/state', (req, res) => {
   if (!keyOk(req.query.k)) return fail(res, 403, 'forbidden');

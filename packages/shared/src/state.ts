@@ -17,6 +17,7 @@ import { checkCertificate, type CertLayout } from './certificate.ts';
 import { categoryBouts, checkArrival, checkResult, checkScore, hasResults, type BoutResult, type PoomsaeScore } from './results.ts';
 import { checkCheckin, type CheckIn } from './reception.ts';
 import { checkAwarded } from './awards.ts';
+import { checkIncident, tidyIncident, type Incident } from './incidents.ts';
 import { checkChecked, checkChecklist, type CheckItem } from './checklist.ts';
 import { addCall, checkCall, checkCallState, checkNotice, type CallState, type HelpCall, type Notice } from './messages.ts';
 
@@ -121,7 +122,10 @@ export type Action =
   /** The organiser's checklist, as a whole (items added, changed, removed or moved). */
   | { t: 'checklist'; items: CheckItem[] }
   /** One checklist item ticked off, or the tick taken back. */
-  | { t: 'checked'; id: string; done: boolean };
+  | { t: 'checked'; id: string; done: boolean }
+  /** An accident or injury written down, or corrected. */
+  | { t: 'incident'; incident: Incident }
+  | { t: 'incidentRemoved'; id: string };
 
 export interface State {
   settings: Settings;
@@ -157,10 +161,12 @@ export interface State {
   notices: Notice[];
   /** The organiser's checklist; null until it is first saved (the page shows the app's own list). */
   checklist: CheckItem[] | null;
+  /** Accidents and injuries, as HQ wrote them down. Never sent beyond HQ. */
+  incidents: Incident[];
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {}, awarded: {}, calls: [], notices: [], checklist: null };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {}, awarded: {}, calls: [], notices: [], checklist: null, incidents: [] };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -335,6 +341,12 @@ export function check(s: State, a: Action): Refusal | null {
       const why = checkChecklist(a.items);
       return why ? invalid([why]) : null;
     }
+    case 'incident': {
+      const why = checkIncident(s, a.incident);
+      return why ? invalid([why]) : null;
+    }
+    case 'incidentRemoved':
+      return s.incidents.some(x => x.id === a.id) ? null : { code: 'notFound' };
     case 'checked': {
       const why = checkChecked(s, a.id, a.done);
       return why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
@@ -486,6 +498,10 @@ function tidy(s: State): State {
     }
     out = { ...out, checkins };
   }
+  // An accident record is never lost: a removed day's go to the first day, a removed athlete's keep the name.
+  if (out.incidents.some(x => !dayIds.has(x.dayId) || (x.athleteId && !athleteIds.has(x.athleteId)))) {
+    out = { ...out, incidents: out.incidents.map(x => ({ ...x, dayId: dayIds.has(x.dayId) ? x.dayId : out.days[0].id, athleteId: x.athleteId && !athleteIds.has(x.athleteId) ? '' : x.athleteId })) };
+  }
   // A publication is a snapshot and keeps categories that have since gone; only a removed day takes it.
   if (Object.keys(out.published).some(id => !dayIds.has(id))) {
     out = { ...out, published: Object.fromEntries(Object.entries(out.published).filter(([id]) => dayIds.has(id))) };
@@ -561,6 +577,12 @@ function applyRaw(s: State, a: Action): State {
       return { ...s, notices: s.notices.filter(n => n.id !== a.id) };
     case 'checklist':
       return { ...s, checklist: a.items.map(x => ({ id: x.id, phase: x.phase, text: x.text.trim(), done: x.done })) };
+    case 'incident': {
+      const x = tidyIncident(a.incident);
+      return { ...s, incidents: s.incidents.some(y => y.id === x.id) ? s.incidents.map(y => (y.id === x.id ? x : y)) : [...s.incidents, x] };
+    }
+    case 'incidentRemoved':
+      return { ...s, incidents: s.incidents.filter(x => x.id !== a.id) };
     case 'checked':
       return { ...s, checklist: s.checklist!.map(x => (x.id === a.id ? { ...x, done: a.done } : x)) };
     case 'awarded': {

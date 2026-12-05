@@ -13,7 +13,7 @@ import { nowSec } from './clock.ts';
 export type Filter = 'all' | 'missing' | 'here' | 'todo' | 'off';
 
 /** For searching: width, case and spaces ignored, katakana read as hiragana. */
-const fold = (x: string) => x.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
+export const fold = (x: string) => x.normalize('NFKC').toLowerCase().replace(/\s+/g, '')
   .replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
 
 /** "33kg 超〜37kg", "37kg まで", "65kg 超". */

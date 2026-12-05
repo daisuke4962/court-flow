@@ -15,5 +15,9 @@ export function publicState(s: State, names: boolean): State {
     calls: [],
     notices: s.notices.filter(n => n.screens),
     checklist: null,
+    incidents: [],
   };
 }
+
+/** What staff devices are sent: everything but the accident records, which stay at HQ. */
+export const staffState = (s: State): State => ({ ...s, incidents: [] });

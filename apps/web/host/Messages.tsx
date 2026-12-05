@@ -2,14 +2,14 @@
 // when a new one comes in), answered with "on my way" and "done"; and the notices HQ posts, with the
 // day's calls to look back on.
 import { useEffect, useRef, useState } from 'react';
-import { clock, MAX_NOTICES, NOTICE_TEXT_MAX, type Action, type State } from '@court-flow/shared';
+import { clock, MAX_NOTICES, NOTICE_TEXT_MAX, type Action, type HelpCall, type State } from '@court-flow/shared';
 import { failText, newId } from '../src/api.ts';
 import { nowSec } from '../src/clock.ts';
 import type { T } from '../src/i18n.ts';
 import { chime } from '../src/Announce.tsx';
 import { agoText, fromText, KIND_KEY } from '../src/Messages.tsx';
 
-export function CallsBar({ t, s, now, act }: { t: T; s: State; now: number; act: (...a: Action[]) => Promise<void> }) {
+export function CallsBar({ t, s, now, act, onRecord }: { t: T; s: State; now: number; act: (...a: Action[]) => Promise<void>; onRecord: (c: HelpCall) => void }) {
   const open = s.calls.filter(c => c.state !== 'done');
   const [err, setErr] = useState('');
   // A chime for a call that was not there before (not for those already open when the page loads).
@@ -31,6 +31,9 @@ export function CallsBar({ t, s, now, act }: { t: T; s: State; now: number; act:
           <span>{t(KIND_KEY[c.kind])}{c.text && `：${c.text}`}</span>
           <span className="small">{clock(c.at)}（{agoText(t, c.at, now)}）{c.state === 'going' && ` · ${t('msgGoingShort')}`}</span>
           <span className="spacer" />
+          {c.kind === 'injury' && (s.incidents.some(x => x.callId === c.id)
+            ? <span className="small">✓ {t('incRecorded')}</span>
+            : <button className="btn sm" onClick={() => onRecord(c)}>{t('incRecord')}</button>)}
           {c.state === 'open' && <button className="btn sm" onClick={() => answer(c.id, 'going')}>{t('msgOnMyWay')}</button>}
           <button className="btn sm" onClick={() => answer(c.id, 'done')}>{t('msgDone')}</button>
         </div>
