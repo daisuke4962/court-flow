@@ -3,7 +3,7 @@ import { ageOn, dateText, entryName, placeText, rankLabel, safeFileName, toCsv, 
 import type { T } from '../src/i18n.ts';
 import { conditionText, FORMAT } from './Categories.tsx';
 import { certDate, certLayoutOf } from './Certificates.tsx';
-import { boutLines, catStatus, memberNames, scoreLines, STATUS_KEY, winners } from './ResultSheets.tsx';
+import { boutLines, catStatus, clubPlaceText, clubResults, memberNames, scoreLines, STATUS_KEY, winners } from './ResultSheets.tsx';
 import { clubText, dateOf, listed, type SheetContext } from './Sheets.tsx';
 
 type Cells = (string | number | null)[];
@@ -96,6 +96,16 @@ export function winnersCsv(x: SheetContext, cats: Category[]): string {
       w.e ? memberNames(w.e, x) : '', st, placeText(w.place, L, L.fields.place.vertical), date,
     ]);
   }
+  return toCsv(rows);
+}
+
+/** Each club's competitors and how they placed (a pair from two clubs under both). */
+export function clubResultsCsv(x: SheetContext, cats: Category[]): string {
+  const { t } = x;
+  const rows: Cells[] = [[t('colClub'), t('colCategory'), t('catEvent'), t('colEntry'), t('colMembers'), t('colPlace'), t('crResult'), t('colStatus')]];
+  for (const r of clubResults(x, cats)) for (const row of r.rows) rows.push([
+    r.club, row.c.name, t(row.c.event === 'K' ? 'catK' : 'catP'), entryName(row.e, x.athletes), memberNames(row.e, x), row.place, clubPlaceText(t, row), t(STATUS_KEY[row.st]),
+  ]);
   return toCsv(rows);
 }
 

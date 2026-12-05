@@ -560,7 +560,7 @@ const ja = {
   boutNosNote: '線の上の数字は試合番号（コート-順番）です。',
   printTimes: 'コート別の時間',
   printOrder: 'コートの試合順',
-  printClubs: '所属別',
+  printClubs: '所属別の予定',
   printTimesHelp: 'いまのコート割から作ります。公開した版と違うときは「未公開」と印刷されます。',
   noPlanDays: 'コート割のない日は印刷されません：{days}',
   nothingToPrintTimes: 'コート割がまだありません。タイムスケジュールの画面で作ってください。',
@@ -1191,6 +1191,20 @@ const ja = {
   rosFix: '赤い行を直すと保存できます',
   rosCount: '{n}人',
   rosOnCard: '担当：',
+  // club results
+  printClubResults: '所属別の結果',
+  crMedalTable: '所属別メダル数',
+  crGold: '金',
+  crSilver: '銀',
+  crBronze: '銅',
+  crTotal: '計',
+  crEntries: '出場',
+  crByClub: '所属別の結果',
+  crMedals: '金 {g}・銀 {s}・銅 {b}',
+  crTookPart: '出場',
+  crResult: '結果',
+  csvClubResults: '所属別の結果',
+  fileClubResults: '所属別の結果',
 };
 
 export type Dict = typeof ja;
@@ -1738,7 +1752,7 @@ const en: Dict = {
   boutNosNote: 'The numbers on the lines are bout numbers (court-order).',
   printTimes: 'Times by court',
   printOrder: 'Bout order',
-  printClubs: 'By club',
+  printClubs: 'Times by club',
   printTimesHelp: 'Made from the court plan as it is now. If it differs from the published version, it prints as not published.',
   noPlanDays: 'Days without a court plan are not printed: {days}',
   nothingToPrintTimes: 'No court plan yet. Make one on the timetable page.',
@@ -2368,6 +2382,20 @@ const en: Dict = {
   rosFix: 'Fix the red rows to save',
   rosCount: '{n} people',
   rosOnCard: 'On duty:',
+  // club results
+  printClubResults: 'Results by club',
+  crMedalTable: 'Medals by club',
+  crGold: 'Gold',
+  crSilver: 'Silver',
+  crBronze: 'Bronze',
+  crTotal: 'Total',
+  crEntries: 'Entries',
+  crByClub: 'Results by club',
+  crMedals: '{g} gold, {s} silver, {b} bronze',
+  crTookPart: 'Competed',
+  crResult: 'Result',
+  csvClubResults: 'Results by club',
+  fileClubResults: 'results_by_club',
 };
 
 export type Lang = 'ja' | 'en';

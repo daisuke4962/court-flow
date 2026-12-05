@@ -180,3 +180,80 @@ export function ResultsSheet({ x, cats, nos }: { x: SheetContext; cats: Category
     </section>
   );
 }
+
+export interface ClubRow { c: Category; e: Entry; place: number | null; st: CatStatus }
+export interface ClubResult { club: string; rows: ClubRow[]; gold: number; silver: number; bronze: number }
+
+/**
+ * Each club's competitors in the given categories with how they placed, and its medals (one a prize
+ * place, per entry: a pair is one medal). A pair from two clubs counts for both. Clubs with the most
+ * golds first, then silvers, then bronzes, then by name.
+ */
+export function clubResults(x: SheetContext, cats: Category[]): ClubResult[] {
+  const by = new Map<string, ClubResult>();
+  for (const c of cats) {
+    const st = catStatus(x, c);
+    const places = new Map(placings(x.s, c.id).map(p => [p.entryId, p.place]));
+    for (const e of x.members.get(c.id) ?? []) {
+      if (e.withdrawn) continue;
+      const place = places.get(e.id) ?? null;
+      for (const club of new Set(e.athleteIds.map(id => x.athletes.get(id)?.club ?? ''))) {
+        const r = by.get(club) ?? { club, rows: [], gold: 0, silver: 0, bronze: 0 };
+        r.rows.push({ c, e, place, st });
+        if (place === 1) r.gold++; else if (place === 2) r.silver++; else if (place === 3) r.bronze++;
+        by.set(club, r);
+      }
+    }
+  }
+  return [...by.values()].sort((a, b) => b.gold - a.gold || b.silver - a.silver || b.bronze - a.bronze
+    || (a.club ? (b.club ? a.club.localeCompare(b.club, 'ja') : -1) : 1));
+}
+
+/** How a competitor did, in words: "1位", or "出場" once the category is over, or how far it has got. */
+export const clubPlaceText = (t: SheetContext['t'], r: ClubRow) =>
+  r.place !== null ? t('placeN', { n: r.place }) : r.st === 'done' ? t('crTookPart') : t(STATUS_KEY[r.st]);
+
+/** The medal table, then a page per club with each competitor's result. */
+export function ClubResultsSheets({ x, cats }: { x: SheetContext; cats: Category[] }) {
+  const { t } = x;
+  const all = clubResults(x, cats);
+  const left = cats.filter(c => catStatus(x, c) !== 'done').length;
+  const sub = left ? t('winnersNotOver', { n: left }) : t('winnersAllOver');
+  return (
+    <>
+      <section className="sheet flow courtpage">
+        <ResultHead x={x} title={t('crMedalTable')} sub={sub} />
+        <table className="ptable">
+          <thead><tr><th>{t('colClub')}</th><th className="cell">{t('crGold')}</th><th className="cell">{t('crSilver')}</th><th className="cell">{t('crBronze')}</th><th className="cell">{t('crTotal')}</th><th className="cell">{t('crEntries')}</th></tr></thead>
+          <tbody>
+            {all.map(r => (
+              <tr key={r.club || '-'}>
+                <td><b>{r.club || t('noClub')}</b></td>
+                <td className="cell">{r.gold || ''}</td><td className="cell">{r.silver || ''}</td><td className="cell">{r.bronze || ''}</td>
+                <td className="cell"><b>{r.gold + r.silver + r.bronze || ''}</b></td>
+                <td className="cell">{r.rows.length}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      {all.map(r => (
+        <section key={r.club || '-'} className="sheet flow">
+          <ResultHead x={x} title={`${r.club || t('noClub')}`} sub={`${t('crByClub')} · ${t('crMedals', { g: r.gold, s: r.silver, b: r.bronze })}`} />
+          <table className="ptable">
+            <thead><tr><th>{t('colCategory')}</th><th>{t('colName')}</th><th className="cell">{t('colPlace')}</th></tr></thead>
+            <tbody>
+              {[...r.rows].sort((a, b) => (a.place ?? 99) - (b.place ?? 99) || cats.indexOf(a.c) - cats.indexOf(b.c)).map((row, i) => (
+                <tr key={`${row.e.id}-${i}`}>
+                  <td>{row.c.name}</td>
+                  <td><b>{nameOf(row.e, x)}</b>{memberNames(row.e, x) && <div className="small">{memberNames(row.e, x)}</div>}</td>
+                  <td className="cell nowrap">{row.place !== null && row.place <= 3 ? <b>{clubPlaceText(t, row)}</b> : row.st === 'done' ? clubPlaceText(t, row) : <span className="draft">{clubPlaceText(t, row)}</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ))}
+    </>
+  );
+}
