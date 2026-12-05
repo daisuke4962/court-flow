@@ -1,4 +1,4 @@
-// Devices and screens: the QR codes that open each court's page and the waiting area's page on staff
+// Devices and screens: the QR codes that open each court's page, the waiting area's and reception's on staff
 // tablets or phones (with the key that lets them in), the code for everyone's phones, the venue
 // monitors, and the link from outside the venue.
 import { useEffect, useState } from 'react';
@@ -38,6 +38,7 @@ export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
   const cards: { title: string; q: string; help: string }[] = [
     ...Array.from({ length: courts }, (_, c) => ({ title: t('schCourt', { n: c + 1 }), q: `&court=${c + 1}`, help: t('devCourtHelp') })),
     { title: t('staffWaiting'), q: '&view=waiting', help: t('devWaitingHelp') },
+    { title: t(s.settings.weighIn && s.settings.events !== 'P' ? 'staffReceptionWeigh' : 'staffReception'), q: '&view=reception', help: t('devReceptionHelp') },
   ];
   const viewUrl = d && host ? `http://${host}:${d.port}/view/` : '';
   const monitors = [{ title: t('monAll'), q: '?screen=all' }, ...Array.from({ length: courts }, (_, c) => ({ title: t('monCourt', { n: c + 1 }), q: `?screen=court&court=${c + 1}` }))];
@@ -81,6 +82,7 @@ export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
         <RoleCards t={t} s={s} note={note} roles={[
           ...Array.from({ length: courts }, (_, c): CardRole => ({ kind: 'court', court: c, url: url(`&court=${c + 1}`) })),
           { kind: 'waiting', url: url('&view=waiting') },
+          { kind: 'reception', url: url('&view=reception') },
           { kind: 'hq' },
         ]} />
       )}

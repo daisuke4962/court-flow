@@ -461,3 +461,22 @@ button.who:active{filter:brightness(.95)}
 .ptable .nowrap,.nowrap{white-space:nowrap}
 .courtblock{break-inside:auto}
 .courtblock .finalhead{margin-top:2mm}
+
+/* reception */
+.reception{display:flex;flex-direction:column;gap:10px}
+.reccounts{gap:6px}
+.tag.bad{color:#fff;background:var(--bad)}
+.tag.ok{color:var(--ok);background:#e3f4ea}
+.tag.warn{color:#6b4a00;background:#ffe08a}
+button.tag{cursor:pointer}
+.recclub{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.recclubhead{background:var(--soft);padding:8px 12px}
+.recrow{padding:10px 12px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.recrow.here{background:#f4fbf6}
+.recrow.recoff{background:#fdeef0;box-shadow:inset 4px 0 0 var(--bad)}
+.recweigh{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.kgfield{width:7em}
+.recextra{gap:6px}
+.navbtn .warn-dot{margin-left:6px;background:var(--bad)}
+.recok{white-space:nowrap}
+.recrow .grow{white-space:normal;min-width:0}

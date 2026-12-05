@@ -39,7 +39,8 @@
 
 - 朝、Court Flow を開き、右上で今日の大会が開いていることを確かめます。
 - **USB メモリを差してバックアップ**を設定します（「大会の記録」→ バックアップ）。右上のバックアップの印が緑なら、変更のたびにコピーされています。
-- 各コートと待機所の係に手順カードを配り、端末で QR コードを読み取ってもらいます。端末は本部のパソコンと同じ Wi-Fi につなぎます。
+- 各コート・待機所・受付の係に手順カードを配り、端末で QR コードを読み取ってもらいます。端末は本部のパソコンと同じ Wi-Fi につなぎます。
+- **受付**では、来た選手を名前や所属で探して「来場」を押します（道場ごとにまとめて押すこともできます）。計量を行う大会では体重も入れ、カテゴリの範囲外は本部の「受付」に赤で出ます。カテゴリを移すか、そのまま出場を認めるかは本部で決めます。来なかった選手は、本部の「受付」→「まだ」から棄権にできます。計量は大会設定の「受付と計量」で、行うかどうかを選べます（初めは行いません）。
 - **会場モニター**は「端末と画面」の「開く」で表示します。パソコンに2台目の画面（プロジェクターやテレビ）がつながっていれば、そちらに全画面で出ます。F11 で全画面の切り替え、Esc で戻ります。別のパソコンやテレビのブラウザで表示することもできます。
 - 待機所の画面と本部の「試合と結果」では、来ていない選手を **🔊 呼び出し** で読み上げられます（Windows の音声を使います）。
 - 遅れが大きくなったら「タイムスケジュール」で組み直しの案を見られます。
@@ -79,7 +80,7 @@ Court Flow runs an open taekwondo tournament from one PC at the venue: entries, 
 
 **Before the day,** work down the menu on the left (how the timetable is made automatically: [docs/timetable.md](docs/timetable.md#english-summary)): tournament settings, entries, categories, draws, timetable, devices and screens (QR codes and role cards for each court and the waiting area), print and export. Use "Tournament records" → "Practice tournament" to rehearse with the staff on a copy; the real record does not change.
 
-**On the day,** set up the USB backup ("Tournament records"), hand out the role cards, and open the venue monitors from "Devices and screens" (they go full screen on a second display; F11 toggles). Competitors who have not arrived can be called aloud with 🔊 Call.
+**On the day,** set up the USB backup ("Tournament records"), hand out the role cards, record arrivals at reception (and weights, where the tournament weighs in: a weight outside its category goes to HQ, who moves the competitor or lets it stand; weigh-in is off unless turned on in the settings), and open the venue monitors from "Devices and screens" (they go full screen on a second display; F11 toggles). Competitors who have not arrived can be called aloud with 🔊 Call.
 
 **Printing** in the app makes a PDF and opens it in the PDF viewer, where it can be checked, printed or kept (menu: Printed PDFs). For certificates on pre-printed paper, print the test page with the scale first, and always print at **actual size (100%)**.
 

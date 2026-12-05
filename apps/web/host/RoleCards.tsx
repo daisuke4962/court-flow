@@ -1,27 +1,33 @@
-// One printed page per role (each court, the waiting area, HQ): what to do, in order, with the QR code
+// One printed page per role (each court, the waiting area, reception, HQ): what to do, in order, with the QR code
 // that opens the role's page, what to do when something goes wrong, and the venue's own notes. Made for
 // volunteers who have not run a tournament before; the steps follow the screens' own words.
 import type { State } from '@court-flow/shared';
 import type { Key, T } from '../src/i18n.ts';
 
-export interface CardRole { kind: 'court' | 'waiting' | 'hq'; court?: number; url?: string }
+export interface CardRole { kind: 'court' | 'waiting' | 'reception' | 'hq'; court?: number; url?: string }
 
 const STEPS: Record<CardRole['kind'], Key[]> = {
   court: ['cardCourt1', 'cardCourt2', 'cardCourt3', 'cardCourt4'],
   waiting: ['cardWait1', 'cardWait2', 'cardWait3', 'cardWait4', 'cardWait5'],
+  reception: ['cardRec1', 'cardRec2', 'cardRec3', 'cardRec4'],
   hq: ['cardHq1', 'cardHq2', 'cardHq3', 'cardHq4', 'cardHq5', 'cardHq6'],
 };
 const TROUBLE: Record<CardRole['kind'], Key[]> = {
   court: ['cardTroubleOffline', 'cardTroubleKey', 'cardTroublePractice'],
   waiting: ['cardTroubleOffline', 'cardTroubleKey', 'cardTroublePractice'],
+  reception: ['cardTroubleOffline', 'cardTroubleKey', 'cardTroublePractice'],
   hq: ['cardTroubleRestart', 'cardTroubleBroken', 'cardTroublePracticeHq'],
 };
 
 function Card({ t, s, role, note }: { t: T; s: State; role: CardRole; note: string }) {
   const hqEntry = s.settings.resultEntry === 'hq';
-  const title = role.kind === 'court' ? t('cardCourtTitle', { n: (role.court ?? 0) + 1 }) : role.kind === 'waiting' ? t('cardWaitTitle') : t('cardHqTitle');
-  // Where results are entered only at HQ, a court's page is for following the bouts.
-  const steps = role.kind === 'court' && hqEntry ? (['cardCourt1', 'cardCourt2', 'cardCourtHqOnly'] as Key[]) : STEPS[role.kind];
+  const weigh = s.settings.weighIn && s.settings.events !== 'P';
+  const title = role.kind === 'court' ? t('cardCourtTitle', { n: (role.court ?? 0) + 1 }) : role.kind === 'waiting' ? t('cardWaitTitle')
+    : role.kind === 'reception' ? t(weigh ? 'cardRecWeighTitle' : 'cardRecTitle') : t('cardHqTitle');
+  // Where results are entered only at HQ, a court's page is for following the bouts. Reception weighs
+  // only where the tournament does.
+  const steps = role.kind === 'court' && hqEntry ? (['cardCourt1', 'cardCourt2', 'cardCourtHqOnly'] as Key[])
+    : role.kind === 'reception' && weigh ? (['cardRec1', 'cardRec2', 'cardRec3', 'cardRecWeigh', 'cardRec4'] as Key[]) : STEPS[role.kind];
   return (
     <section className="sheet rolecard">
       <header className="cardhead">

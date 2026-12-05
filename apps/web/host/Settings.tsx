@@ -274,6 +274,24 @@ export function SettingsPage({ t, reply, act, onDirty }: {
         </div>
       </Section>
 
+      <Section title={t('secReception')} help={t('receptionHelp')}>
+        {s.events === 'P' ? <p className="help">{t('weighInNoK')}</p> : (
+          <>
+            <div>
+              <label className="check"><input type="checkbox" checked={s.weighIn} onChange={e => setS({ weighIn: e.target.checked })} /> {t('weighIn')}</label>
+              <div className="help">{t('weighInHelp')}</div>
+            </div>
+            {s.weighIn && (
+              <Field label={t('weighTolerance')} error={err('weighTolerance')} help={t('weighToleranceHelp')}>
+                <select className="field narrow" style={{ width: 'auto' }} value={s.weighTolerance} onChange={e => setS({ weighTolerance: Number(e.target.value) })}>
+                  {[0, 0.1, 0.2, 0.3, 0.5, 1, 1.5, 2, 3].map(n => <option key={n} value={n}>{n ? t('kgN', { n }) : t('weighToleranceNone')}</option>)}
+                </select>
+              </Field>
+            )}
+          </>
+        )}
+      </Section>
+
       <Section title={t('secCalls')} help={t('callsHelp')}>
         <div className="grid">
           <Field label={t('callAhead')} error={err('callAhead')} help={t('callAheadHelp')}>

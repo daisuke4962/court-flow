@@ -67,6 +67,10 @@ export interface Settings {
   waitAhead: number;
   /** HQ is told about a competitor not yet in this many bouts ahead (0: never). */
   alertAhead: number;
+  /** Kyorugi competitors are weighed at reception. Off: reception only records who has come. */
+  weighIn: boolean;
+  /** How far over a category's upper limit a weight may be and still pass, in kg (0 to 5). */
+  weighTolerance: number;
 }
 
 export const MAX_COURTS = 8;
@@ -98,6 +102,8 @@ export const DEFAULT_SETTINGS: Settings = {
   callAhead: 5,
   waitAhead: 3,
   alertAhead: 2,
+  weighIn: false,
+  weighTolerance: 0,
 };
 
 /** The time one bout takes on the timetable, rounded up to the half minute. */
@@ -142,6 +148,8 @@ export function checkSettings(s: Settings): Problem[] {
   if (!int(s.callAhead, 1, 20)) p('callAhead', 'range');
   if (!int(s.waitAhead, 1, 10)) p('waitAhead', 'range');
   if (!int(s.alertAhead, 0, 20)) p('alertAhead', 'range');
+  if (typeof s.weighIn !== 'boolean') p('weighIn', 'format');
+  if (typeof s.weighTolerance !== 'number' || !(s.weighTolerance >= 0 && s.weighTolerance <= 5) || Math.abs(Math.round(s.weighTolerance * 10) - s.weighTolerance * 10) > 1e-9) p('weighTolerance', 'range');
   return out;
 }
 

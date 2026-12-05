@@ -1,7 +1,8 @@
 // The page on staff devices (a tablet or phone at a court, or at the waiting area), opened from the QR
 // code at HQ. A court's page: the bout on now, big, with who has come, its result in a few taps when
 // results are entered on court, the next bouts, and the last results to undo a slip. The waiting area's:
-// every court's bouts up to the call, tap a name as they come.
+// every court's bouts up to the call, tap a name as they come. Reception's: everyone competing that day,
+// tap who has come, and their weight where the tournament weighs.
 import { useMemo, useState } from 'react';
 import {
   boutKey, boutNo, clock, courtQueues, dayTimetable, entryName, METHODS,
@@ -13,13 +14,15 @@ import { LANG_NAMES, useLang, type Lang, type T } from '../src/i18n.ts';
 import { METHOD_KEY } from '../src/names.ts';
 import { ItemHead, WaitBoard, Who, type WaitCtx } from '../src/Waiting.tsx';
 import { useCaller } from '../src/Announce.tsx';
+import { ReceptionBoard } from '../src/Reception.tsx';
 
-type Role = { court: number } | 'waiting';
+type Role = { court: number } | 'waiting' | 'reception';
 
 const params = new URLSearchParams(location.search);
 const KEY = params.get('k') ?? '';
 const roleFromUrl = (): Role | null => {
   if (params.get('view') === 'waiting') return 'waiting';
+  if (params.get('view') === 'reception') return 'reception';
   const c = Number(params.get('court'));
   return Number.isInteger(c) && c >= 1 && c <= 20 ? { court: c - 1 } : null;
 };
@@ -28,7 +31,7 @@ const saveRole = (r: Role | null) => {
   const q = new URLSearchParams(location.search);
   q.delete('court');
   q.delete('view');
-  if (r === 'waiting') q.set('view', 'waiting');
+  if (r === 'waiting' || r === 'reception') q.set('view', r);
   else if (r) q.set('court', String(r.court + 1));
   history.replaceState(null, '', `${location.pathname}?${q}`);
 };
@@ -45,7 +48,8 @@ export function Staff() {
   const s = r?.state;
   const day = s ? s.days.find(d => d.id === dayId) ?? runningDay(s) : null;
 
-  const title = role === 'waiting' ? t('staffWaiting') : role ? t('schCourt', { n: role.court + 1 }) : t('staffTitle');
+  const recTitle = s?.settings.weighIn && s.settings.events !== 'P' ? t('staffReceptionWeigh') : t('staffReception');
+  const title = role === 'waiting' ? t('staffWaiting') : role === 'reception' ? recTitle : role ? t('schCourt', { n: role.court + 1 }) : t('staffTitle');
   return (
     <div className="staff">
       <header className="topbar">
@@ -75,6 +79,7 @@ export function Staff() {
               <div className="rolegrid">
                 {Array.from({ length: day.courts }, (_, c) => <button key={c} className="btn big" onClick={() => setRole({ court: c })}>{t('schCourt', { n: c + 1 })}</button>)}
                 <button className="btn big" onClick={() => setRole('waiting')}>{t('staffWaiting')}</button>
+                <button className="btn big" onClick={() => setRole('reception')}>{recTitle}</button>
               </div>
             </div>
           ) : (
@@ -97,9 +102,6 @@ function DayView({ t, s, day, now, role, act }: {
   const queues = useMemo(() => (tt ? courtQueues(s, tt, Math.max(set.callAhead, set.waitAhead) + 1) : null), [s, tt, set.callAhead, set.waitAhead]);
   const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
-  if (!tt || !queues) return <p className="muted">{t('staffNoPlan')}</p>;
-  const ctx: WaitCtx = { t, s, tt, es, athletes, now };
-
   /** Sends one change and says how it went. */
   const send = async (a: Action, prev?: number | null, ok?: string) => {
     try {
@@ -117,6 +119,19 @@ function DayView({ t, s, day, now, role, act }: {
   };
   const caller = useCaller(t);
   const toggle = (it: WaitItem, id: string, here: boolean) => { void send({ t: 'arrived', categoryId: it.catId, bout: it.key, entryId: id, here, at: nowSec() }); };
+
+  // Reception works before there is a timetable.
+  if (role === 'reception') {
+    return (
+      <>
+        {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
+        <p className="help">{t(set.weighIn && set.events !== 'P' ? 'recHelpWeigh' : 'recHelp')}</p>
+        <ReceptionBoard t={t} s={s} day={day} send={a => send(a)} />
+      </>
+    );
+  }
+  if (!tt || !queues) return <p className="muted">{t('staffNoPlan')}</p>;
+  const ctx: WaitCtx = { t, s, tt, es, athletes, now };
 
   return (
     <>

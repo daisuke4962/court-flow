@@ -170,8 +170,12 @@ app.post('/api/staff/act', (req, res) => {
   if (!keyOk(body?.k)) return fail(res, 403, 'forbidden');
   const a = body.action;
   if (!a || typeof a !== 'object' || !(STAFF_ACTIONS as readonly string[]).includes(a.t)) return fail(res, 400, 'badRequest');
-  if (a.t !== 'arrived' && state.settings.resultEntry === 'hq') return fail(res, 403, 'hqOnly', { reply: staffReply() });
-  if (a.t !== 'arrived' && body.prev !== undefined && body.prev !== prevAt(a)) return fail(res, 409, 'stale', { reply: staffReply() });
+  // Marking who has come (at the waiting area or at reception) is every device's job; results may be HQ's alone.
+  const marking = a.t === 'arrived' || a.t === 'checkin';
+  // Letting a weight outside its category stand is HQ's decision.
+  if (a.t === 'checkin' && a.allow !== undefined) return fail(res, 403, 'hqOnly', { reply: staffReply() });
+  if (!marking && state.settings.resultEntry === 'hq') return fail(res, 403, 'hqOnly', { reply: staffReply() });
+  if (!marking && body.prev !== undefined && body.prev !== prevAt(a)) return fail(res, 409, 'stale', { reply: staffReply() });
   if (!commit(res, a)) return;
   res.json(staffReply());
   broadcast();

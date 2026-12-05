@@ -15,6 +15,7 @@ import { checkCategory, type Category } from './categories.ts';
 import { checkDraw, type Draw } from './draw.ts';
 import { checkCertificate, type CertLayout } from './certificate.ts';
 import { categoryBouts, checkArrival, checkResult, checkScore, hasResults, type BoutResult, type PoomsaeScore } from './results.ts';
+import { checkCheckin, type CheckIn } from './reception.ts';
 
 /** A day's plan: the categories each court takes, in order. The times are worked out from it. */
 export interface Plan {
@@ -98,7 +99,13 @@ export type Action =
   /** A poomsae score in a category ranked by score; null takes it away. `at` as in BoutResult. */
   | { t: 'score'; categoryId: string; entryId: string; score: number | null; at: number }
   /** Where and how the certificates are printed. */
-  | { t: 'certificate'; layout: CertLayout };
+  | { t: 'certificate'; layout: CertLayout }
+  /**
+   * Reception: an athlete has come on a day (here), or that is taken back. `kg` records their weight
+   * (null clears it; left out keeps what was there). `allow` is HQ letting a weight outside the
+   * category stand, or taking that back; a new weight clears it. `at` as in BoutResult.
+   */
+  | { t: 'checkin'; dayId: string; athleteId: string; here: boolean; at: number; kg?: number | null; allow?: boolean };
 
 export interface State {
   settings: Settings;
@@ -124,10 +131,12 @@ export interface State {
   arrivals: Record<string, Record<string, Record<string, number>>>;
   /** The certificate layout, once one is saved. */
   certificate: CertLayout | null;
+  /** Day id -> athlete id -> when they came to reception, and their weight. */
+  checkins: Record<string, Record<string, CheckIn>>;
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {} };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -284,6 +293,10 @@ export function check(s: State, a: Action): Refusal | null {
       const why = checkScore(s, a.categoryId, a.entryId, a.score, a.at);
       return why === 'category' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
     }
+    case 'checkin': {
+      const why = checkCheckin(s, a.dayId, a.athleteId, a.here, a.at, a.kg, a.allow);
+      return why === 'day' || why === 'athlete' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
+    }
     case 'arrived': {
       const why = checkArrival(s, a.categoryId, a.bout, a.entryId, a.here, a.at);
       return why === 'category' || why === 'bout' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
@@ -412,6 +425,17 @@ function tidy(s: State): State {
     const keep = <V>(r: Record<string, V>) => Object.fromEntries(Object.entries(r).filter(([id]) => cs.has(id)));
     out = { ...out, results: keep(out.results), scores: keep(out.scores), arrivals: keep(out.arrivals) };
   }
+  // Reception records go with their day and their athlete.
+  const athleteIds = new Set(out.athletes.map(a => a.id));
+  if (Object.entries(out.checkins).some(([d, r]) => !dayIds.has(d) || Object.keys(r).some(id => !athleteIds.has(id)))) {
+    const checkins: State['checkins'] = {};
+    for (const [d, r] of Object.entries(out.checkins)) {
+      if (!dayIds.has(d)) continue;
+      const kept = Object.fromEntries(Object.entries(r).filter(([id]) => athleteIds.has(id)));
+      if (Object.keys(kept).length) checkins[d] = kept;
+    }
+    out = { ...out, checkins };
+  }
   // A publication is a snapshot and keeps categories that have since gone; only a removed day takes it.
   if (Object.keys(out.published).some(id => !dayIds.has(id))) {
     out = { ...out, published: Object.fromEntries(Object.entries(out.published).filter(([id]) => dayIds.has(id))) };
@@ -472,6 +496,19 @@ function applyRaw(s: State, a: Action): State {
       const arrivals = { ...s.arrivals, [a.categoryId]: cat };
       if (!Object.keys(cat).length) delete arrivals[a.categoryId];
       return { ...s, arrivals };
+    }
+    case 'checkin': {
+      const day = { ...s.checkins[a.dayId] };
+      if (!a.here) delete day[a.athleteId];
+      else {
+        const prev = day[a.athleteId];
+        const kg = a.kg === undefined ? prev?.kg : a.kg ?? undefined;
+        const allowed = a.allow !== undefined ? a.allow : a.kg === undefined && !!prev?.allowed;
+        day[a.athleteId] = { at: prev?.at ?? a.at, ...(kg !== undefined ? { kg } : {}), ...(allowed ? { allowed: true as const } : {}) };
+      }
+      const checkins = { ...s.checkins, [a.dayId]: day };
+      if (!Object.keys(day).length) delete checkins[a.dayId];
+      return { ...s, checkins };
     }
     case 'score': {
       const r = { ...s.scores[a.categoryId] };

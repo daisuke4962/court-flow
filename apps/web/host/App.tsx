@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { clock } from '@court-flow/shared';
+import { clock, receptionCounts, receptionRows } from '@court-flow/shared';
 import { api, useTournament } from '../src/api.ts';
-import { nowSec, setPracticeOffset, useClock } from '../src/clock.ts';
+import { nowSec, runningDay, setPracticeOffset, useClock } from '../src/clock.ts';
 import { LANG_NAMES, useLang, type Key, type Lang } from '../src/i18n.ts';
 import { SettingsPage } from './Settings.tsx';
 import { Records } from './Records.tsx';
@@ -13,14 +13,16 @@ import { PrintPage } from './Print.tsx';
 import { SchedulePage } from './Schedule.tsx';
 import { ResultsPage } from './Results.tsx';
 import { DevicesPage } from './Devices.tsx';
+import { ReceptionPage } from './Reception.tsx';
 
-type Page = 'settings' | 'entries' | 'categories' | 'draw' | 'schedule' | 'results' | 'devices' | 'print';
+type Page = 'settings' | 'entries' | 'categories' | 'draw' | 'schedule' | 'reception' | 'results' | 'devices' | 'print';
 const PAGES: { id: Page; label: Key; ready: boolean }[] = [
   { id: 'settings', label: 'navSettings', ready: true },
   { id: 'entries', label: 'navEntries', ready: true },
   { id: 'categories', label: 'navCategories', ready: true },
   { id: 'draw', label: 'navDraw', ready: true },
   { id: 'schedule', label: 'navSchedule', ready: true },
+  { id: 'reception', label: 'navReception', ready: true },
   { id: 'results', label: 'navResults', ready: true },
   { id: 'devices', label: 'navDevices', ready: true },
   { id: 'print', label: 'navPrint', ready: true },
@@ -53,6 +55,8 @@ export function App() {
     if (dirty && !confirm(t('unsaved'))) return;
     try { setDirty(false); tour.set(await api.openFile(practice.of)); } catch { alert(t('diskFailed')); }
   };
+  // Weights outside their category on the day under way, until HQ deals with them.
+  const offWeights = r && r.state.settings.weighIn ? receptionCounts(receptionRows(r.state, runningDay(r.state).id)).off : 0;
   const go = (p: Page) => {
     if (p !== page && dirty && !confirm(t('unsaved'))) return;
     setDirty(false);
@@ -87,6 +91,7 @@ export function App() {
           {PAGES.map(p => (
             <button key={p.id} className={`navbtn${page === p.id ? ' on' : ''}`} onClick={() => go(p.id)}>
               {t(p.label)}
+              {p.id === 'reception' && offWeights > 0 && <span className="warn-dot" title={t('recCountOff', { n: offWeights })}>{offWeights}</span>}
             </button>
           ))}
         </nav>
@@ -97,6 +102,7 @@ export function App() {
             : page === 'categories' ? <CategoriesPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'draw' ? <DrawPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'schedule' ? <SchedulePage key={r.file} t={t} reply={r} act={tour.act} />
+            : page === 'reception' ? <ReceptionPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'results' ? <ResultsPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'devices' ? <DevicesPage key={r.file} t={t} reply={r} />
             : page === 'print' ? <PrintPage key={r.file} t={t} reply={r} act={tour.act} onDirty={setDirty} />
