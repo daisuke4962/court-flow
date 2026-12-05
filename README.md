@@ -25,12 +25,13 @@
 
 左のメニューを上から順に進めます。
 
-1. **大会設定**：大会名、日程とコート数、試合時間、結果を入力する場所など。
+1. **大会設定**：大会名、日程とコート数、試合時間、結果を入力する場所など。前の大会の結果があれば、「前の大会の実績から合わせる」で、実際にかかった1試合・1人の時間を使えます。
+   **チェックリスト**：会場・電子防具・メダル・救急箱など、準備から片付けまでの確認表です。アプリの準備（エントリー、抽選、予定表の公開、賞状、バックアップ）が済んだかと、要るメダルの数も出ます。表は書き換えられ、次の大会に印を外して引き継がれます。
 2. **エントリー**：申込みの表（Excel・CSV）を読み込むか、手で入れます。
 3. **カテゴリ**：年齢・性別・体重などでカテゴリを作り、選手を振り分けます。人数の少ないカテゴリの統合もここで。
 4. **抽選・トーナメント表**：シードを決めて抽選し、確定します。同じ所属の選手は離して組まれます。
 5. **タイムスケジュール**：カテゴリをコートに割り当て、予定時刻を出します（自動で組むこともできます）。公開すると試合番号が決まります。自動で組む仕組みは [タイムスケジュールはどう作られるか](docs/timetable.md) で解説しています。
-6. **端末と画面**：コート・待機所の端末用の QR コードと、係ごとの **手順カード** を印刷します。
+6. **端末と画面**：コート・待機所の端末用の QR コードと、係ごとの **手順カード** を印刷します。**係の割り当て表**に、だれがどの係をするか（仕事と時間）を書いておくと、係ごとに並べて印刷でき、手順カードにも名前が出ます。
 7. **印刷・書き出し**：トーナメント表、出場者一覧、コート別の時間などを印刷します。
 
 **前日に練習できます。** 右上の「大会の記録」→「練習用の大会」で、大会のコピーを作って開きます。係の人がいつもの端末で結果の入力や到着の記録を試せます。本番の記録は変わりません。終わったら「本番の記録に戻る」を押します。
@@ -44,9 +45,10 @@
 - **会場モニター**は「端末と画面」の「開く」で表示します。パソコンに2台目の画面（プロジェクターやテレビ）がつながっていれば、そちらに全画面で出ます。F11 で全画面の切り替え、Esc で戻ります。別のパソコンやテレビのブラウザで表示することもできます。
 - 待機所の画面と本部の「試合と結果」では、来ていない選手を **🔊 呼び出し** で読み上げられます（Windows の音声を使います）。
 - **本部とのやりとり**：係の端末の「📣 本部を呼ぶ」で、審判が足りない・機器の故障・けがなどを本部に知らせられます。本部の画面の上に赤く出て音が鳴り、「向かいます」「済み」で答えると係の端末にも出ます。本部は右上の「📢 お知らせ」から、係の端末全部に（選べば会場モニターとスマホのページにも）お知らせを出せます。
+- **事故・けが**：会場での事故やけがを、時刻・だれ・どこで・何があったか・したこと（応急処置、救急車など）で書き残します。係の端末から「けが・体調不良」の呼び出しが来たら、その「記録する」からも書けます。印刷と CSV で、保険の請求や報告に使えます。この記録は本部のパソコンだけにあり、係の端末やスマホには送られません。
 - 遅れが大きくなったら「タイムスケジュール」で組み直しの案を見られます。
 - **表彰**：カテゴリが終わると「表彰」に入賞者が出ます（先に終わった順）。表彰の係は端末の「呼び出し」で入賞者を呼び、「発表」で3位から順に読み上げ、メダルを渡したら「表彰済み」を押します。本部の「表彰」からは、そのカテゴリの賞状だけをすぐ印刷できます。要るメダルの数（全体・渡した・これから）も出ます。
-- 終わったら「印刷・書き出し」で入賞者・試合結果・**賞状**を印刷し、CSV に保存します。
+- 終わったら「印刷・書き出し」で入賞者・**所属別の結果**（所属別メダル数と、所属ごとの全選手の順位）・試合結果・**賞状**を印刷し、CSV に保存します。
 
 ### 印刷について
 
@@ -80,9 +82,9 @@ Court Flow runs an open taekwondo tournament from one PC at the venue: entries, 
 
 **Install.** Download `CourtFlow-Setup-<version>.exe` from the [latest release](https://github.com/daisuke4962/court-flow/releases/latest) and run it. The installer is not signed, so Windows SmartScreen warns the first time: choose "More info", then "Run anyway". On first start Windows asks whether the app may use the network: **allow it on private networks**, or the court devices cannot connect. If the venue Wi-Fi is marked as a public network, switch it to private in Windows settings.
 
-**Before the day,** work down the menu on the left (how the timetable is made automatically: [docs/timetable.md](docs/timetable.md#english-summary)): tournament settings, entries, categories, draws, timetable, devices and screens (QR codes and role cards for each court and the waiting area), print and export. Use "Tournament records" → "Practice tournament" to rehearse with the staff on a copy; the real record does not change.
+**Before the day,** work down the menu on the left (how the timetable is made automatically: [docs/timetable.md](docs/timetable.md#english-summary)): tournament settings (where "Take times from an earlier tournament" uses how long bouts and performers really took last time), the checklist (what the app can see is ready, the medals needed, and your own list from getting ready to tidying up), entries, categories, draws, timetable, devices and screens (QR codes, role cards for each court and the waiting area, and who does what), print and export. Use "Tournament records" → "Practice tournament" to rehearse with the staff on a copy; the real record does not change.
 
-**On the day,** set up the USB backup ("Tournament records"), hand out the role cards, record arrivals at reception (and weights, where the tournament weighs in: a weight outside its category goes to HQ, who moves the competitor or lets it stand; weigh-in is off unless turned on in the settings), hand awards out from the Awards page (each category that is over, with calling the winners, reading the places aloud, its certificates and a count of medals), and open the venue monitors from "Devices and screens" (they go full screen on a second display; F11 toggles). Competitors who have not arrived can be called aloud with 🔊 Call. Staff devices can call HQ ("📣 Call HQ": referee needed, a fault, an injury), which shows in red at HQ with a chime; HQ answers "On my way" and "Done", and posts notices to every staff device (and the venue screens and phones, if chosen) from "📢 Notices".
+**On the day,** set up the USB backup ("Tournament records"), hand out the role cards, record arrivals at reception (and weights, where the tournament weighs in: a weight outside its category goes to HQ, who moves the competitor or lets it stand; weigh-in is off unless turned on in the settings), hand awards out from the Awards page (each category that is over, with calling the winners, reading the places aloud, its certificates and a count of medals), and open the venue monitors from "Devices and screens" (they go full screen on a second display; F11 toggles). Competitors who have not arrived can be called aloud with 🔊 Call. Staff devices can call HQ ("📣 Call HQ": referee needed, a fault, an injury), which shows in red at HQ with a chime; HQ answers "On my way" and "Done", and posts notices to every staff device (and the venue screens and phones, if chosen) from "📢 Notices". Accidents and injuries are written down on the Accidents page (also from an injury call), printed or saved as CSV for a claim or report; they stay on the HQ computer. Afterwards, print the winners, results by club (a medal table and every competitor's place, club by club), all results and certificates.
 
 **Printing** in the app makes a PDF and opens it in the PDF viewer, where it can be checked, printed or kept (menu: Printed PDFs). For certificates on pre-printed paper, print the test page with the scale first, and always print at **actual size (100%)**.
 
