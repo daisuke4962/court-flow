@@ -70,7 +70,8 @@ h2{font-size:18px;margin:0}
 .tag.practice{color:#6b4a00;background:#ffe08a}
 .mpractice{background:#ffd666;color:#4a3400;border-radius:6px;padding:.1em .6em;font-size:.9em;font-weight:700}
 .layout{flex:1;display:flex;min-height:0}
-.side{width:210px;flex:none;padding:14px 10px;display:flex;flex-direction:column;gap:4px;border-right:1px solid var(--line);background:#fff}
+.side{width:210px;flex:none;padding:0 10px;border-right:1px solid var(--line);background:#fff}
+.sideinner{position:sticky;top:0;display:flex;flex-direction:column;gap:4px;padding:14px 0;max-height:100vh;overflow-y:auto}
 .navbtn{text-align:left;padding:10px 12px;border-radius:8px;font-weight:600;color:var(--muted)}
 .navbtn:hover{background:var(--soft)}
 .navbtn.on{background:var(--accent-soft);color:var(--accent)}

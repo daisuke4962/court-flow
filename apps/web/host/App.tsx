@@ -103,6 +103,8 @@ export function App() {
       {r && <CallsBar t={t} s={r.state} now={now} act={tour.act} onRecord={c => setIncident(newIncident(r.state, c))} />}
       <div className="layout">
         <nav className="side">
+          {/* Stays in view while the page scrolls. */}
+          <div className="sideinner">
           {PAGES.map(p => (
             <button key={p.id} className={`navbtn${page === p.id ? ' on' : ''}`} onClick={() => go(p.id)}>
               {t(p.label)}
@@ -110,6 +112,7 @@ export function App() {
               {p.id === 'awards' && toAward > 0 && <span className="warn-dot" title={t('awWaiting', { n: toAward })}>{toAward}</span>}
             </button>
           ))}
+          </div>
         </nav>
         <main className="content">
           {!r ? null
