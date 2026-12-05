@@ -16,3 +16,4 @@ export * from './certificate.ts';
 export * from './reception.ts';
 export * from './awards.ts';
 export * from './messages.ts';
+export * from './checklist.ts';

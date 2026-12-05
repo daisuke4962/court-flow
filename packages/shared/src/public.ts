@@ -14,5 +14,6 @@ export function publicState(s: State, names: boolean): State {
     checkins: {},
     calls: [],
     notices: s.notices.filter(n => n.screens),
+    checklist: null,
   };
 }

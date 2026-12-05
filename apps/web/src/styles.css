@@ -427,7 +427,7 @@ button.who:active{filter:brightness(.95)}
 
 @media print{
   html,body{background:#fff}
-  .topbar,.side,.banner,.noprint,.callbar,.practicebar{display:none !important}
+  .topbar,.side,.banner,.noprint,.callbar,.callsbar,.practicebar{display:none !important}
   .layout,.content,.host,.printpage{display:block;padding:0;margin:0;gap:0;background:#fff}
   .printroot{display:block}
   .sheet{width:auto;min-height:0;box-shadow:none;padding:0;break-after:page;page-break-after:always}
@@ -511,3 +511,19 @@ button.tag{cursor:pointer}
 .hqcall{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:#8a1323}
 .hqcall.going{color:#6b4a00}
 .noticeitem{padding:6px 0;border-bottom:1px solid var(--line)}
+
+/* checklist */
+.clauto{list-style:none;padding:0;margin:0 0 8px;display:flex;flex-direction:column;gap:4px}
+.clauto li{display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:6px;background:#fff7e6}
+.clauto li.ok{background:#eaf6ee;color:#14532d}
+.clmark{width:1.2em;text-align:center;font-weight:700}
+.clphase{margin:10px 0}
+.clphase h4{margin:6px 0}
+.clitem{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid var(--line)}
+.clitem.done span{color:var(--muted);text-decoration:line-through}
+.clitem .field{flex:1}
+.clprint{display:none}
+.clsheet{list-style:none;padding:0;margin:0 0 4mm}
+.clsheet li{display:flex;gap:3mm;align-items:center;padding:1.5mm 0;border-bottom:.2mm solid #ccc}
+.clsheet .box{display:inline-flex;width:4.5mm;height:4.5mm;border:.3mm solid #333;align-items:center;justify-content:center;font-size:3.5mm}
+@media print{.clprint{display:block}}

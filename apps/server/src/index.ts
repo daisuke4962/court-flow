@@ -12,7 +12,7 @@ import QRCode from 'qrcode';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  apply, check, FIELDS, initialState, publicState, replay, STAFF_ACTIONS,
+  apply, check, FIELDS, freshChecklist, initialState, publicState, replay, STAFF_ACTIONS,
   type Action, type ActRequest, type DevicesReply, type PublicReply, type StaffActRequest, type StaffReply, type TunnelReply, type CategoriesReply, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
   type SheetsReply, type State, type StateReply, type ImportRecordReply,
 } from '@court-flow/shared';
@@ -266,6 +266,8 @@ app.post('/api/files/new', (req, res) => {
         ...(prev.categories.length ? [{ t: 'categoriesAdded' as const, categories: prev.categories }] : []),
         // So does the certificate layout (the same paper, year after year), except a fixed date.
         ...(prev.certificate ? [{ t: 'certificate' as const, layout: { ...prev.certificate, date: '' } }] : []),
+        // And the checklist, with every tick cleared.
+        ...(prev.checklist ? [{ t: 'checklist' as const, items: freshChecklist(prev.checklist) }] : []),
       ];
       for (const a of carried) {
         if (check(state, a)) continue;

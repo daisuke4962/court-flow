@@ -17,6 +17,7 @@ import { checkCertificate, type CertLayout } from './certificate.ts';
 import { categoryBouts, checkArrival, checkResult, checkScore, hasResults, type BoutResult, type PoomsaeScore } from './results.ts';
 import { checkCheckin, type CheckIn } from './reception.ts';
 import { checkAwarded } from './awards.ts';
+import { checkChecked, checkChecklist, type CheckItem } from './checklist.ts';
 import { addCall, checkCall, checkCallState, checkNotice, type CallState, type HelpCall, type Notice } from './messages.ts';
 
 /** A day's plan: the categories each court takes, in order. The times are worked out from it. */
@@ -116,7 +117,11 @@ export type Action =
   | { t: 'callState'; id: string; state: Exclude<CallState, 'open'>; at: number }
   /** HQ posts a notice, or changes one. */
   | { t: 'notice'; notice: Notice }
-  | { t: 'noticeRemoved'; id: string };
+  | { t: 'noticeRemoved'; id: string }
+  /** The organiser's checklist, as a whole (items added, changed, removed or moved). */
+  | { t: 'checklist'; items: CheckItem[] }
+  /** One checklist item ticked off, or the tick taken back. */
+  | { t: 'checked'; id: string; done: boolean };
 
 export interface State {
   settings: Settings;
@@ -150,10 +155,12 @@ export interface State {
   calls: HelpCall[];
   /** HQ's notices in force, oldest first. */
   notices: Notice[];
+  /** The organiser's checklist; null until it is first saved (the page shows the app's own list). */
+  checklist: CheckItem[] | null;
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {}, awarded: {}, calls: [], notices: [] };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {}, awarded: {}, calls: [], notices: [], checklist: null };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -324,6 +331,14 @@ export function check(s: State, a: Action): Refusal | null {
     }
     case 'noticeRemoved':
       return s.notices.some(n => n.id === a.id) ? null : { code: 'notFound' };
+    case 'checklist': {
+      const why = checkChecklist(a.items);
+      return why ? invalid([why]) : null;
+    }
+    case 'checked': {
+      const why = checkChecked(s, a.id, a.done);
+      return why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
+    }
     case 'awarded': {
       const why = checkAwarded(s, a.categoryId, a.done, a.at);
       return why === 'category' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
@@ -544,6 +559,10 @@ function applyRaw(s: State, a: Action): State {
     }
     case 'noticeRemoved':
       return { ...s, notices: s.notices.filter(n => n.id !== a.id) };
+    case 'checklist':
+      return { ...s, checklist: a.items.map(x => ({ id: x.id, phase: x.phase, text: x.text.trim(), done: x.done })) };
+    case 'checked':
+      return { ...s, checklist: s.checklist!.map(x => (x.id === a.id ? { ...x, done: a.done } : x)) };
     case 'awarded': {
       const awarded = { ...s.awarded };
       if (a.done) awarded[a.categoryId] = a.at; else delete awarded[a.categoryId];

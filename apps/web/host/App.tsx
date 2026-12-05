@@ -16,10 +16,12 @@ import { DevicesPage } from './Devices.tsx';
 import { ReceptionPage } from './Reception.tsx';
 import { AwardsPage } from './Awards.tsx';
 import { CallsBar, MessagesDialog } from './Messages.tsx';
+import { ChecklistPage, type ChecklistGo } from './Checklist.tsx';
 
-type Page = 'settings' | 'entries' | 'categories' | 'draw' | 'schedule' | 'reception' | 'results' | 'awards' | 'devices' | 'print';
+type Page = 'settings' | 'checklist' | 'entries' | 'categories' | 'draw' | 'schedule' | 'reception' | 'results' | 'awards' | 'devices' | 'print';
 const PAGES: { id: Page; label: Key; ready: boolean }[] = [
   { id: 'settings', label: 'navSettings', ready: true },
+  { id: 'checklist', label: 'navChecklist', ready: true },
   { id: 'entries', label: 'navEntries', ready: true },
   { id: 'categories', label: 'navCategories', ready: true },
   { id: 'draw', label: 'navDraw', ready: true },
@@ -108,6 +110,10 @@ export function App() {
         <main className="content">
           {!r ? null
             : page === 'settings' ? <SettingsPage key={r.file} t={t} reply={r} act={tour.act} onDirty={setDirty} />
+            : page === 'checklist' ? <ChecklistPage key={r.file} t={t} reply={r} act={tour.act} backup={backup} go={(p: ChecklistGo) => {
+              if (p === 'records') setRecords(true);
+              else { if (p === 'print') location.hash = '#print-certs'; go(p); }
+            }} />
             : page === 'entries' ? <EntriesPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'categories' ? <CategoriesPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'draw' ? <DrawPage key={r.file} t={t} reply={r} act={tour.act} />
