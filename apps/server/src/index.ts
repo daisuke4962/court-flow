@@ -171,8 +171,10 @@ app.post('/api/staff/act', (req, res) => {
   const a = body.action;
   if (!a || typeof a !== 'object' || !(STAFF_ACTIONS as readonly string[]).includes(a.t)) return fail(res, 400, 'badRequest');
   // Marking who has come (at the waiting area or at reception) and which awards are given is every
-  // device's job; results may be HQ's alone.
-  const marking = a.t === 'arrived' || a.t === 'checkin' || a.t === 'awarded';
+  // device's job, as is calling HQ; results may be HQ's alone.
+  const marking = a.t === 'arrived' || a.t === 'checkin' || a.t === 'awarded' || a.t === 'call' || a.t === 'callState';
+  // A device may close its own call; answering one is HQ's.
+  if (a.t === 'callState' && a.state !== 'done') return fail(res, 403, 'hqOnly', { reply: staffReply() });
   // Letting a weight outside its category stand is HQ's decision.
   if (a.t === 'checkin' && a.allow !== undefined) return fail(res, 403, 'hqOnly', { reply: staffReply() });
   if (!marking && state.settings.resultEntry === 'hq') return fail(res, 403, 'hqOnly', { reply: staffReply() });

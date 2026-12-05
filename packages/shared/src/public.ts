@@ -1,6 +1,6 @@
 // What the view-only pages (venue monitors, phones, the link from outside the venue) are sent: the
 // tournament without what they have no need for (birth dates, weights, ranks, notes, seeds, the
-// category named on the entry form, reception and its weights), and without names when `names` is off (the outside link, unless
+// category named on the entry form, reception and its weights, calls to HQ, notices for staff only), and without names when `names` is off (the outside link, unless
 // the organiser shows them there).
 import { blankAthlete } from './entries.ts';
 import type { State } from './state.ts';
@@ -12,5 +12,7 @@ export function publicState(s: State, names: boolean): State {
     entries: s.entries.map(e => ({ ...e, label: names ? e.label : '', categoryHint: '' })),
     seeds: {},
     checkins: {},
+    calls: [],
+    notices: s.notices.filter(n => n.screens),
   };
 }

@@ -14,11 +14,11 @@ const STEPS: Record<CardRole['kind'], Key[]> = {
   hq: ['cardHq1', 'cardHq2', 'cardHq3', 'cardHq4', 'cardHq5', 'cardHq6'],
 };
 const TROUBLE: Record<CardRole['kind'], Key[]> = {
-  court: ['cardTroubleOffline', 'cardTroubleKey', 'cardTroublePractice'],
-  waiting: ['cardTroubleOffline', 'cardTroubleKey', 'cardTroublePractice'],
-  reception: ['cardTroubleOffline', 'cardTroubleKey', 'cardTroublePractice'],
-  awards: ['cardTroubleOffline', 'cardTroubleKey', 'cardTroublePractice'],
-  hq: ['cardTroubleRestart', 'cardTroubleBroken', 'cardTroublePracticeHq'],
+  court: ['cardTroubleCallHq', 'cardTroubleOffline', 'cardTroubleKey', 'cardTroublePractice'],
+  waiting: ['cardTroubleCallHq', 'cardTroubleOffline', 'cardTroubleKey', 'cardTroublePractice'],
+  reception: ['cardTroubleCallHq', 'cardTroubleOffline', 'cardTroubleKey', 'cardTroublePractice'],
+  awards: ['cardTroubleCallHq', 'cardTroubleOffline', 'cardTroubleKey', 'cardTroublePractice'],
+  hq: ['cardTroubleCalls', 'cardTroubleRestart', 'cardTroubleBroken', 'cardTroublePracticeHq'],
 };
 
 function Card({ t, s, role, note }: { t: T; s: State; role: CardRole; note: string }) {

@@ -10,6 +10,7 @@ import {
 import { LANG_NAMES, type Lang, type T } from '../src/i18n.ts';
 import { clubText, METHOD_KEY, roundText, shownName } from '../src/names.ts';
 import { aheadText, WaitBoard } from '../src/Waiting.tsx';
+import { NoticeBanner } from '../src/Messages.tsx';
 import { useDay, useForecast, type DayData } from './View.tsx';
 
 type Tab = 'find' | 'courts' | 'results';
@@ -44,6 +45,7 @@ export function Phone({ t, reply, now, offline, lang, setLang }: {
         </div>
       </header>
       {offline && <div className="banner err">{t('viewOffline')}</div>}
+      <NoticeBanner t={t} notices={reply.state.notices} />
       {reply.practice && <div className="practicebar"><b>{t('practiceOn')}</b><span>{t('practiceView')}</span></div>}
       <main className="pmain">
         {s.days.length > 1 && <p className="small muted">{t('viewDay', { n: s.days.indexOf(d.day) + 1, date: d.day.date })}</p>}

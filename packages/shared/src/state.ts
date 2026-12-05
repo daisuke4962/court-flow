@@ -17,6 +17,7 @@ import { checkCertificate, type CertLayout } from './certificate.ts';
 import { categoryBouts, checkArrival, checkResult, checkScore, hasResults, type BoutResult, type PoomsaeScore } from './results.ts';
 import { checkCheckin, type CheckIn } from './reception.ts';
 import { checkAwarded } from './awards.ts';
+import { addCall, checkCall, checkCallState, checkNotice, type CallState, type HelpCall, type Notice } from './messages.ts';
 
 /** A day's plan: the categories each court takes, in order. The times are worked out from it. */
 export interface Plan {
@@ -108,7 +109,14 @@ export type Action =
    */
   | { t: 'checkin'; dayId: string; athleteId: string; here: boolean; at: number; kg?: number | null; allow?: boolean }
   /** A category's medals have been handed out (done), or that is taken back. `at` as in BoutResult. */
-  | { t: 'awarded'; categoryId: string; done: boolean; at: number };
+  | { t: 'awarded'; categoryId: string; done: boolean; at: number }
+  /** A staff device calls HQ. */
+  | { t: 'call'; call: Omit<HelpCall, 'state' | 'goingAt' | 'doneAt'> }
+  /** HQ is on the way to a call, or it is over. `at` as in BoutResult. */
+  | { t: 'callState'; id: string; state: Exclude<CallState, 'open'>; at: number }
+  /** HQ posts a notice, or changes one. */
+  | { t: 'notice'; notice: Notice }
+  | { t: 'noticeRemoved'; id: string };
 
 export interface State {
   settings: Settings;
@@ -138,10 +146,14 @@ export interface State {
   checkins: Record<string, Record<string, CheckIn>>;
   /** Category id -> when its medals were handed out. */
   awarded: Record<string, number>;
+  /** Calls from staff devices to HQ, oldest first. */
+  calls: HelpCall[];
+  /** HQ's notices in force, oldest first. */
+  notices: Notice[];
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {}, awarded: {} };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {}, awarded: {}, calls: [], notices: [] };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -298,6 +310,20 @@ export function check(s: State, a: Action): Refusal | null {
       const why = checkScore(s, a.categoryId, a.entryId, a.score, a.at);
       return why === 'category' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
     }
+    case 'call': {
+      const why = checkCall(s, a.call);
+      return why ? invalid([why]) : null;
+    }
+    case 'callState': {
+      const why = checkCallState(s, a.id, a.state, a.at);
+      return why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
+    }
+    case 'notice': {
+      const why = checkNotice(s, a.notice);
+      return why ? invalid([why]) : null;
+    }
+    case 'noticeRemoved':
+      return s.notices.some(n => n.id === a.id) ? null : { code: 'notFound' };
     case 'awarded': {
       const why = checkAwarded(s, a.categoryId, a.done, a.at);
       return why === 'category' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
@@ -506,6 +532,18 @@ function applyRaw(s: State, a: Action): State {
       if (!Object.keys(cat).length) delete arrivals[a.categoryId];
       return { ...s, arrivals };
     }
+    case 'call': {
+      const c = a.call;
+      return { ...s, calls: addCall(s.calls, { id: c.id, at: c.at, from: c.from, kind: c.kind, text: c.text.trim(), state: 'open' }) };
+    }
+    case 'callState':
+      return { ...s, calls: s.calls.map(c => (c.id !== a.id ? c : a.state === 'going' ? { ...c, state: 'going', goingAt: a.at } : { ...c, state: 'done', doneAt: a.at })) };
+    case 'notice': {
+      const n = { ...a.notice, text: a.notice.text.trim() };
+      return { ...s, notices: s.notices.some(x => x.id === n.id) ? s.notices.map(x => (x.id === n.id ? n : x)) : [...s.notices, n] };
+    }
+    case 'noticeRemoved':
+      return { ...s, notices: s.notices.filter(n => n.id !== a.id) };
     case 'awarded': {
       const awarded = { ...s.awarded };
       if (a.done) awarded[a.categoryId] = a.at; else delete awarded[a.categoryId];

@@ -15,6 +15,7 @@ import { ResultsPage } from './Results.tsx';
 import { DevicesPage } from './Devices.tsx';
 import { ReceptionPage } from './Reception.tsx';
 import { AwardsPage } from './Awards.tsx';
+import { CallsBar, MessagesDialog } from './Messages.tsx';
 
 type Page = 'settings' | 'entries' | 'categories' | 'draw' | 'schedule' | 'reception' | 'results' | 'awards' | 'devices' | 'print';
 const PAGES: { id: Page; label: Key; ready: boolean }[] = [
@@ -35,6 +36,7 @@ export function App() {
   const tour = useTournament();
   const [page, setPage] = useState<Page>(() => PAGES.find(p => location.hash.split('-')[0] === `#${p.id}`)?.id ?? 'settings');
   const [records, setRecords] = useState(false);
+  const [messages, setMessages] = useState(false);
   const [backup, setBackup] = useBackup();
   // A page with unsaved edits says so here, so the app can warn before they are lost.
   const [dirty, setDirty] = useState(false);
@@ -75,6 +77,7 @@ export function App() {
         <span className="tname">{r ? (r.state.settings.name || t('untitled')) : ''}</span>
         <span className="spacer" />
         <BackupBadge t={t} b={backup} practice={!!practice} onClick={() => setRecords(true)} />
+        {r && <button className="btn sm" onClick={() => setMessages(true)}>📢 {t('msgButton')}{r.state.notices.length > 0 && ` (${r.state.notices.length})`}</button>}
         <button className="btn sm" onClick={() => setRecords(true)}>{t('records')}</button>
         <select className="lang" value={lang} onChange={e => setLang(e.target.value as Lang)} aria-label={t('language')}>
           {(Object.keys(LANG_NAMES) as Lang[]).map(l => <option key={l} value={l}>{LANG_NAMES[l]}</option>)}
@@ -91,6 +94,7 @@ export function App() {
       )}
       {tour.conn === 'offline' && <div className="banner err">{t('offline')}</div>}
       {r && r.skipped > 0 && <div className="banner warn">{t('skippedWarn', { n: r.skipped })}</div>}
+      {r && <CallsBar t={t} s={r.state} now={now} act={tour.act} />}
       <div className="layout">
         <nav className="side">
           {PAGES.map(p => (
@@ -116,6 +120,7 @@ export function App() {
             : <p className="muted">{t('later')}</p>}
         </main>
       </div>
+      {messages && r && <MessagesDialog t={t} s={r.state} act={tour.act} onClose={() => setMessages(false)} />}
       {records && (
         <Records
           t={t}

@@ -16,6 +16,7 @@ import { ItemHead, WaitBoard, Who, type WaitCtx } from '../src/Waiting.tsx';
 import { useCaller } from '../src/Announce.tsx';
 import { ReceptionBoard } from '../src/Reception.tsx';
 import { AwardsBoard } from '../src/Awards.tsx';
+import { NoticeBanner, StaffHelp } from '../src/Messages.tsx';
 
 type Role = { court: number } | 'waiting' | 'reception' | 'awards';
 
@@ -123,10 +124,20 @@ function DayView({ t, s, day, now, role, act }: {
   const caller = useCaller(t);
   const toggle = (it: WaitItem, id: string, here: boolean) => { void send({ t: 'arrived', categoryId: it.catId, bout: it.key, entryId: id, here, at: nowSec() }); };
 
+  // HQ's notices, and calling HQ, on every role's page.
+  const from = role === 'waiting' || role === 'reception' || role === 'awards' ? role : `c${role.court + 1}`;
+  const top = (
+    <>
+      <NoticeBanner t={t} notices={s.notices} />
+      <StaffHelp t={t} from={from} calls={s.calls} send={a => send(a)} />
+    </>
+  );
+
   // Reception works before there is a timetable.
   if (role === 'reception') {
     return (
       <>
+        {top}
         {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
         <p className="help">{t(set.weighIn && set.events !== 'P' ? 'recHelpWeigh' : 'recHelp')}</p>
         <ReceptionBoard t={t} s={s} day={day} send={a => send(a)} />
@@ -136,17 +147,19 @@ function DayView({ t, s, day, now, role, act }: {
   if (role === 'awards') {
     return (
       <>
+        {top}
         {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
         <p className="help">{t('awHelp')}</p>
         <AwardsBoard t={t} s={s} day={day} send={a => send(a)} />
       </>
     );
   }
-  if (!tt || !queues) return <p className="muted">{t('staffNoPlan')}</p>;
+  if (!tt || !queues) return <>{top}<p className="muted">{t('staffNoPlan')}</p></>;
   const ctx: WaitCtx = { t, s, tt, es, athletes, now };
 
   return (
     <>
+      {top}
       {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
       {role === 'waiting' ? (
         <>

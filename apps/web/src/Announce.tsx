@@ -74,8 +74,8 @@ function useVoices(lang: string): SpeechSynthesisVoice[] {
   return list;
 }
 
-/** "Pin-pon": two soft tones before a call, as in a hall. */
-function chime(): Promise<void> {
+/** "Pin-pon": two soft tones before a call, as in a hall (also when a staff device calls HQ). */
+export function chime(): Promise<void> {
   return new Promise(resolve => {
     try {
       const ac = new AudioContext();

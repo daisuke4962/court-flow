@@ -64,7 +64,7 @@ export interface StaffReply extends StateReply { now: number }
  */
 export interface StaffActRequest { k: string; action: Action; prev?: number | null }
 
-export const STAFF_ACTIONS = ['result', 'resultRemoved', 'score', 'arrived', 'checkin', 'awarded'] as const;
+export const STAFF_ACTIONS = ['result', 'resultRemoved', 'score', 'arrived', 'checkin', 'awarded', 'call', 'callState'] as const;
 
 export interface DevicesReply {
   key: string;

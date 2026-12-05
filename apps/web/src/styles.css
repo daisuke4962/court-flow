@@ -497,3 +497,17 @@ button.tag{cursor:pointer}
 .awgiven{padding:4px 0;border-top:1px solid var(--line)}
 .awprint{display:none}
 @media print{.awprint{display:block}}
+
+/* messages */
+.noticebar{background:#fff4d6;color:#4a3300;padding:8px 14px;font-size:15px;display:flex;flex-direction:column;gap:4px;border-radius:8px}
+.noticebar .ntime,.mnotice .ntime{opacity:.6;font-size:.8em;margin-left:6px}
+.mnotice{background:#facc15;color:#1a1300;padding:.4em 1em;font-size:1.35em;font-weight:700;display:flex;flex-direction:column;gap:.2em}
+.staffhelp{display:flex;flex-direction:column;gap:6px}
+.helpbtn{background:#fde8ea;border-color:#f3b4bd;color:#8a1323;font-weight:700}
+.mycall{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:#fde8ea;color:#8a1323}
+.mycall.going{background:#e3f4ea;color:#14532d}
+.kindgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.callsbar{display:flex;flex-direction:column;gap:4px;padding:6px 18px;background:#fde8ea}
+.hqcall{display:flex;flex-wrap:wrap;align-items:center;gap:10px;color:#8a1323}
+.hqcall.going{color:#6b4a00}
+.noticeitem{padding:6px 0;border-bottom:1px solid var(--line)}

@@ -9,19 +9,23 @@ import type { T } from '../src/i18n.ts';
 import { clubText, roundText, shownName } from '../src/names.ts';
 import { aheadText } from '../src/Waiting.tsx';
 import { useDay, type DayData } from './View.tsx';
+import { NoticeBanner } from '../src/Messages.tsx';
 
 const READY: Record<string, 'waitHere' | 'waitMissing' | 'waitElsewhere'> = { here: 'waitHere', missing: 'waitMissing', elsewhere: 'waitElsewhere' };
 
 function Head({ t, d, title, offline }: { t: T; d: DayData; title: string; offline: boolean }) {
   return (
-    <header className="mhead">
-      <b>{d.s.settings.name}</b>
-      <span>{title}</span>
-      <span className="spacer" />
-      {d.practice && <span className="mpractice">{t('practiceOn')}</span>}
-      {offline && <span className="moff">{t('monOffline')}</span>}
-      <span className="mclock">{clock(d.now)}</span>
-    </header>
+    <>
+      <header className="mhead">
+        <b>{d.s.settings.name}</b>
+        <span>{title}</span>
+        <span className="spacer" />
+        {d.practice && <span className="mpractice">{t('practiceOn')}</span>}
+        {offline && <span className="moff">{t('monOffline')}</span>}
+        <span className="mclock">{clock(d.now)}</span>
+      </header>
+      <NoticeBanner t={t} notices={d.s.notices} className="mnotice" />
+    </>
   );
 }
 
