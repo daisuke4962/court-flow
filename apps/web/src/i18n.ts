@@ -1171,6 +1171,26 @@ const ja = {
   incPrivate: 'この記録は本部のパソコンだけにあり、係の端末・会場モニター・スマホのページには送られません。',
   incRecord: '記録する',
   incRecorded: '記録済み',
+  // roster
+  rosTitle: '係の割り当て表',
+  rosHelp: 'だれがどの係をするかを書いておく表です。「係」を選び、「仕事」に記録・タイマー・設営などを書きます。時間は空けておけば一日中です。印刷すると係ごとに並び、係ごとの手順カードにも名前が出ます。',
+  rosRole: '係',
+  rosHq: '本部',
+  rosCourt: 'コート',
+  rosOther: 'その他',
+  rosTask: '仕事',
+  rosTaskPlaceholder: '例：記録、タイマー',
+  rosHours: '時間',
+  rosFrom: 'から',
+  rosTo: 'まで',
+  rosNote: 'メモ',
+  rosAllDays: '全日',
+  rosAdd: '人を足す',
+  rosNeedName: '名前を入れてください',
+  rosBadHours: '時間の順番がおかしい',
+  rosFix: '赤い行を直すと保存できます',
+  rosCount: '{n}人',
+  rosOnCard: '担当：',
 };
 
 export type Dict = typeof ja;
@@ -2328,6 +2348,26 @@ const en: Dict = {
   incPrivate: 'These records stay on the HQ computer: staff devices, venue screens and phones are never sent them.',
   incRecord: 'Record',
   incRecorded: 'Recorded',
+  // roster
+  rosTitle: 'Who does what',
+  rosHelp: 'Write down who helps where. Choose the role and say what they do there (recording, timer, setting up...). Leave the hours empty for all day. Printed, the list goes role by role, and the card for each role names its people.',
+  rosRole: 'Role',
+  rosHq: 'HQ',
+  rosCourt: 'Court',
+  rosOther: 'Other',
+  rosTask: 'Task',
+  rosTaskPlaceholder: 'e.g. recording, timer',
+  rosHours: 'Hours',
+  rosFrom: 'From',
+  rosTo: 'To',
+  rosNote: 'Note',
+  rosAllDays: 'Every day',
+  rosAdd: 'Add someone',
+  rosNeedName: 'Needs a name',
+  rosBadHours: 'The hours are the wrong way round',
+  rosFix: 'Fix the red rows to save',
+  rosCount: '{n} people',
+  rosOnCard: 'On duty:',
 };
 
 export type Lang = 'ja' | 'en';

@@ -16,6 +16,7 @@ export function publicState(s: State, names: boolean): State {
     notices: s.notices.filter(n => n.screens),
     checklist: null,
     incidents: [],
+    roster: [],
   };
 }
 

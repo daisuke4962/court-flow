@@ -17,6 +17,7 @@ import { checkCertificate, type CertLayout } from './certificate.ts';
 import { categoryBouts, checkArrival, checkResult, checkScore, hasResults, type BoutResult, type PoomsaeScore } from './results.ts';
 import { checkCheckin, type CheckIn } from './reception.ts';
 import { checkAwarded } from './awards.ts';
+import { checkRoster, tidyDuty, type Duty } from './roster.ts';
 import { checkIncident, tidyIncident, type Incident } from './incidents.ts';
 import { checkChecked, checkChecklist, type CheckItem } from './checklist.ts';
 import { addCall, checkCall, checkCallState, checkNotice, type CallState, type HelpCall, type Notice } from './messages.ts';
@@ -125,7 +126,9 @@ export type Action =
   | { t: 'checked'; id: string; done: boolean }
   /** An accident or injury written down, or corrected. */
   | { t: 'incident'; incident: Incident }
-  | { t: 'incidentRemoved'; id: string };
+  | { t: 'incidentRemoved'; id: string }
+  /** Who does what on the day, as a whole. */
+  | { t: 'roster'; duties: Duty[] };
 
 export interface State {
   settings: Settings;
@@ -163,10 +166,12 @@ export interface State {
   checklist: CheckItem[] | null;
   /** Accidents and injuries, as HQ wrote them down. Never sent beyond HQ. */
   incidents: Incident[];
+  /** Who does what on the day. */
+  roster: Duty[];
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {}, awarded: {}, calls: [], notices: [], checklist: null, incidents: [] };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {}, awarded: {}, calls: [], notices: [], checklist: null, incidents: [], roster: [] };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -347,6 +352,10 @@ export function check(s: State, a: Action): Refusal | null {
     }
     case 'incidentRemoved':
       return s.incidents.some(x => x.id === a.id) ? null : { code: 'notFound' };
+    case 'roster': {
+      const why = checkRoster(s, a.duties);
+      return why ? invalid([why]) : null;
+    }
     case 'checked': {
       const why = checkChecked(s, a.id, a.done);
       return why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
@@ -502,6 +511,10 @@ function tidy(s: State): State {
   if (out.incidents.some(x => !dayIds.has(x.dayId) || (x.athleteId && !athleteIds.has(x.athleteId)))) {
     out = { ...out, incidents: out.incidents.map(x => ({ ...x, dayId: dayIds.has(x.dayId) ? x.dayId : out.days[0].id, athleteId: x.athleteId && !athleteIds.has(x.athleteId) ? '' : x.athleteId })) };
   }
+  // A helper on a removed day is kept, for every day.
+  if (out.roster.some(d => d.dayId && !dayIds.has(d.dayId))) {
+    out = { ...out, roster: out.roster.map(d => (d.dayId && !dayIds.has(d.dayId) ? { ...d, dayId: '' } : d)) };
+  }
   // A publication is a snapshot and keeps categories that have since gone; only a removed day takes it.
   if (Object.keys(out.published).some(id => !dayIds.has(id))) {
     out = { ...out, published: Object.fromEntries(Object.entries(out.published).filter(([id]) => dayIds.has(id))) };
@@ -583,6 +596,8 @@ function applyRaw(s: State, a: Action): State {
     }
     case 'incidentRemoved':
       return { ...s, incidents: s.incidents.filter(x => x.id !== a.id) };
+    case 'roster':
+      return { ...s, roster: a.duties.map(tidyDuty) };
     case 'checked':
       return { ...s, checklist: s.checklist!.map(x => (x.id === a.id ? { ...x, done: a.done } : x)) };
     case 'awarded': {

@@ -1,8 +1,9 @@
 // One printed page per role (each court, the waiting area, reception, awards, HQ): what to do, in order, with the QR code
 // that opens the role's page, what to do when something goes wrong, and the venue's own notes. Made for
 // volunteers who have not run a tournament before; the steps follow the screens' own words.
-import type { State } from '@court-flow/shared';
+import { onDuty, type State } from '@court-flow/shared';
 import type { Key, T } from '../src/i18n.ts';
+import { hoursText } from './Roster.tsx';
 
 export interface CardRole { kind: 'court' | 'waiting' | 'reception' | 'awards' | 'hq'; court?: number; url?: string }
 
@@ -30,6 +31,7 @@ function Card({ t, s, role, note }: { t: T; s: State; role: CardRole; note: stri
   // only where the tournament does.
   const steps = role.kind === 'court' && hqEntry ? (['cardCourt1', 'cardCourt2', 'cardCourtHqOnly'] as Key[])
     : role.kind === 'reception' && weigh ? (['cardRec1', 'cardRec2', 'cardRec3', 'cardRecWeigh', 'cardRec4'] as Key[]) : STEPS[role.kind];
+  const people = onDuty(s.roster, role.kind, null, role.kind === 'court' ? (role.court ?? 0) + 1 : 0);
   return (
     <section className="sheet rolecard">
       <header className="cardhead">
@@ -40,6 +42,9 @@ function Card({ t, s, role, note }: { t: T; s: State; role: CardRole; note: stri
         </div>
         {role.url && <img className="cardqr" src={`/api/devices/qr?text=${encodeURIComponent(role.url)}`} alt="" />}
       </header>
+      {people.length > 0 && (
+        <p className="cardpeople"><b>{t('rosOnCard')}</b> {people.map(p => [p.name, [p.task, hoursText(p)].filter(Boolean).join(' ')].filter(Boolean).map((x, i) => (i ? `（${x}）` : x)).join('')).join('、')}</p>
+      )}
       <ol className="cardsteps">
         {steps.map(k => <li key={k}>{t(k)}</li>)}
         {role.kind === 'court' && !hqEntry && <li>{t('cardCourtScore')}</li>}

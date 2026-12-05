@@ -537,3 +537,12 @@ button.tag{cursor:pointer}
 .inccard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .incprint{display:none}
 @media print{.incprint{display:block}}
+
+/* roster */
+.rostable td{vertical-align:middle}
+.rostable .field{min-width:90px}
+.rostable select.field.narrow{width:auto}
+.rostable input[type=time].field.narrow{width:auto;min-width:0}
+.rostable tr.bad td{background:#fde8ea}
+.ptable tr.rosfirst td{border-top:.4mm solid #333}
+.cardpeople{margin:2mm 0;font-size:4.2mm}

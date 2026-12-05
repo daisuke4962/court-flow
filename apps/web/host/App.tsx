@@ -126,7 +126,7 @@ export function App() {
             : page === 'results' ? <ResultsPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'awards' ? <AwardsPage key={r.file} t={t} reply={r} act={tour.act} />
             : page === 'incidents' ? <IncidentsPage key={r.file} t={t} reply={r} act={tour.act} />
-            : page === 'devices' ? <DevicesPage key={r.file} t={t} reply={r} />
+            : page === 'devices' ? <DevicesPage key={r.file} t={t} reply={r} act={tour.act} onDirty={setDirty} />
             : page === 'print' ? <PrintPage key={r.file} t={t} reply={r} act={tour.act} onDirty={setDirty} />
             : <p className="muted">{t('later')}</p>}
         </main>

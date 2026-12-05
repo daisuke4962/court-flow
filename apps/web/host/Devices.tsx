@@ -2,22 +2,23 @@
 // tablets or phones (with the key that lets them in), the code for everyone's phones, the venue
 // monitors, and the link from outside the venue.
 import { useEffect, useState } from 'react';
-import type { DevicesReply, StateReply, TunnelReply } from '@court-flow/shared';
+import type { Action, DevicesReply, StateReply, TunnelReply } from '@court-flow/shared';
 import type { T } from '../src/i18n.ts';
 import { api } from '../src/api.ts';
 import { printPage } from '../src/print.ts';
 import { Seg } from './CategoryDialog.tsx';
 import { RoleCards, type CardRole } from './RoleCards.tsx';
+import { RosterEditor, RosterSheets } from './Roster.tsx';
 
 const NOTE_KEY = 'court-flow-card-note';
 
-export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
+export function DevicesPage({ t, reply, act, onDirty }: { t: T; reply: StateReply; act: (...a: Action[]) => Promise<void>; onDirty: (d: boolean) => void }) {
   const [d, setD] = useState<DevicesReply | null>(null);
   const [addr, setAddr] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [tunnel, setTunnel] = useState<TunnelReply | null>(null);
   // What the print button prints: the QR codes alone, or a page of steps for each role.
-  const [sheet, setSheet] = useState<'qr' | 'cards'>(() => (location.hash === '#devices-cards' ? 'cards' : 'qr'));
+  const [sheet, setSheet] = useState<'qr' | 'cards' | 'roster'>(() => (location.hash === '#devices-cards' ? 'cards' : location.hash === '#devices-roster' ? 'roster' : 'qr'));
   const [note, setNote] = useState(() => localStorage.getItem(NOTE_KEY) ?? '');
   useEffect(() => { localStorage.setItem(NOTE_KEY, note); }, [note]);
   useEffect(() => { api.devices().then(setD, () => setFailed(true)); api.tunnel().then(setTunnel, () => {}); }, []);
@@ -66,11 +67,12 @@ export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
           </div>
         )}
         <div className="row">
-          <Seg value={sheet} onChange={setSheet} options={[['qr', t('devSheetQr')], ['cards', t('devSheetCards')]]} />
-          <button className="btn primary" disabled={!host} onClick={() => printPage(`${s.settings.name || t('untitled')}_${t(sheet === 'cards' ? 'devSheetCards' : 'devSheetQr')}`)}>{t('doPrint')}</button>
+          <Seg value={sheet} onChange={setSheet} options={[['qr', t('devSheetQr')], ['cards', t('devSheetCards')], ['roster', t('rosTitle')]]} />
+          <button className="btn primary" disabled={sheet === 'roster' ? !s.roster.length : !host} onClick={() => printPage(`${s.settings.name || t('untitled')}_${t(sheet === 'cards' ? 'devSheetCards' : sheet === 'roster' ? 'rosTitle' : 'devSheetQr')}`)}>{t('doPrint')}</button>
           <button className="btn" onClick={renew}>{t('devNewKey')}</button>
         </div>
         <p className="help">{t('devFirewall')}</p>
+        {sheet === 'roster' && <RosterEditor t={t} s={s} act={act} onDirty={onDirty} />}
         {sheet === 'cards' && (
           <div className="subcard">
             <p className="help">{t('cardsHelp')}</p>
@@ -79,6 +81,7 @@ export function DevicesPage({ t, reply }: { t: T; reply: StateReply }) {
           </div>
         )}
       </div>
+      {sheet === 'roster' && s.roster.length > 0 && <RosterSheets t={t} s={s} />}
       {sheet === 'cards' && d && host && (
         <RoleCards t={t} s={s} note={note} roles={[
           ...Array.from({ length: courts }, (_, c): CardRole => ({ kind: 'court', court: c, url: url(`&court=${c + 1}`) })),

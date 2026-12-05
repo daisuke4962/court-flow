@@ -266,6 +266,8 @@ app.post('/api/files/new', (req, res) => {
         ...(prev.categories.length ? [{ t: 'categoriesAdded' as const, categories: prev.categories }] : []),
         // So does the certificate layout (the same paper, year after year), except a fixed date.
         ...(prev.certificate ? [{ t: 'certificate' as const, layout: { ...prev.certificate, date: '' } }] : []),
+        // The helpers too (often the same people, year to year), to be changed as needed.
+        ...(prev.roster.length ? [{ t: 'roster' as const, duties: prev.roster }] : []),
         // And the checklist, with every tick cleared.
         ...(prev.checklist ? [{ t: 'checklist' as const, items: freshChecklist(prev.checklist) }] : []),
       ];
