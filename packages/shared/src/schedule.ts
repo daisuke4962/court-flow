@@ -11,6 +11,8 @@
 //  - two categories that share a competitor never run at the same time, with the cross time between
 //    (the benchmark's "division" rule: coarse, but safe and easy to explain);
 //  - a court runs at most `cap` categories at once;
+//  - where the settings ask for it, a club's bouts on other courts at once are kept within its seconds
+//    as far as the search can (a wish, weighed in the score, not a rule: see seconds.ts);
 //  - with both events: poomsae first venue-wide, or first on each court, or mixed;
 //  - nothing runs over the lunch break (a long poomsae group pauses for it instead);
 //  - with finals on a main court, bracket finals (and third-place bouts) go there, not before the set time;
@@ -24,6 +26,7 @@ import { boutSeconds, minutesOf, type Day, type Settings } from './settings.ts';
 import type { Category } from './categories.ts';
 import type { PublishedTime, State } from './state.ts';
 import { bracketSize, roundRobinRounds, roundsOf, seedOrder } from './draw.ts';
+import { SECOND_GAP, SECOND_WEIGHT, secondsClash, secondsModel, type SecondsModel } from './seconds.ts';
 
 export type CourtKind = 'K' | 'P' | 'KP';
 
@@ -101,6 +104,8 @@ export interface Model {
   /** How long bouts have been taking against the plan (1 = as planned), and from how many; the times of
    *  what is left are scaled by it. Only with `now`. */
   pace: Pace;
+  /** Where clubs may be in each bout, when the settings ask the timetable to mind seconds; else null. */
+  seconds: SecondsModel | null;
   // derived
   divTasks: number[][];
   succ: [number, number][][];
@@ -258,6 +263,7 @@ export function buildModel(s: State, dayId: string, today?: { now: number }): Mo
     rest, cross: set.crossMin * 60, sw: set.switchMin * 60, cap: set.cap,
     order, lunch, finalsFrom, finalsCourt, detach, pubStart, pubCourt, pubFinal,
     done, now: today ? today.now : -1, pace: { K: 1, P: 1, nK: 0, nP: 0 },
+    seconds: secondsModel(s, { tasks, divisions }, members),
     divTasks, succ, conflicts: conf.map(x => [...x]), eligible, index: new Map(divisions.map((d, i) => [d.catId, i])),
   };
   if (today && plan && done.some(x => x >= 0)) {
@@ -386,6 +392,25 @@ export function decode(M: Model, orders: number[][]): Schedule {
   const pLeftOn = new Array<number>(C).fill(0), pEndOn = new Array<number>(C).fill(-1);
   for (const t of tasks) if (t.kind === 'P' && courtOf[t.div] >= 0) { pLeft++; pLeftOn[courtOf[t.div]]++; }
   const busy = new Map<string, [number, number][]>();   // round-robin entry -> bouts [s, e]
+  // Where seconds count: the bout each court has on last, so a bout whose clubs are busy on another
+  // court then can give way to one that can start just as soon.
+  const S = M.seconds;
+  const onCourt = new Array<number>(C).fill(-1);
+  const clashAt = (t: number, c: number, s: number) => {
+    if (!S) return 0;
+    let x = 0;
+    for (const a of S.at[t]) {
+      let there = 0;
+      for (let c2 = 0; c2 < C; c2++) {
+        const r = onCourt[c2];
+        if (c2 === c || r < 0 || end[r] + SECOND_GAP <= s) continue;
+        for (const b of S.at[r]) if (b.club === a.club) there += b.w;
+      }
+      const over = there - (S.cap[a.club] - 1);
+      if (over > 0) x += a.w * Math.min(1, over);
+    }
+    return x;
+  };
 
   const lunchEnd = (s: number, dur: number) => {
     const L = M.lunch;
@@ -437,6 +462,7 @@ export function decode(M: Model, orders: number[][]): Schedule {
       readyAt[u] = Math.max(readyAt[u], e + lag);
       if (--depLeft[u] === 0) enqueue(u);
     }
+    if (onCourt[c] < 0 || e >= end[onCourt[c]]) onCourt[c] = bt;
     if (t.kind === 'P') { pLeft--; pLeftOn[courtOf[d]]--; pEnd = Math.max(pEnd, e); pEndOn[courtOf[d]] = Math.max(pEndOn[courtOf[d]], e); }
     for (const en of t.entries) busy.set(en, [...(busy.get(en) ?? []), [bs, e]]);
   };
@@ -451,12 +477,19 @@ export function decode(M: Model, orders: number[][]): Schedule {
   if (M.now >= 0) for (let c = 0; c < C; c++) free[c] = Math.max(free[c], M.now);
   const total = tasks.filter(t => courtOf[t.div] >= 0).length;
   for (let n = n0; n < total; n++) {
-    let bt = -1, bs = INF, bc = -1, k1 = 0, k2 = 0, k3 = 0;
+    let bt = -1, bs = INF, bc = -1, k1 = 0, kx = -1, k2 = 0, k3 = 0;
     const consider = (t: number, c: number, cont: number) => {
       const s = earliest(tasks[t], c, free[c]);
       if (s >= INF) return false;
+      if (s > bs) return true;
       const a1 = cont, a2 = tasks[t].round, a3 = detached(tasks[t]) ? divisions[tasks[t].div].rank : idxOf[tasks[t].div];
-      if (s < bs || (s === bs && (a1 < k1 || (a1 === k1 && (a2 < k2 || (a2 === k2 && a3 < k3)))))) { bt = t; bs = s; bc = c; k1 = a1; k2 = a2; k3 = a3; }
+      // The clash with other courts is worked out only to break a tie (-1: not worked out yet).
+      let ax = -1;
+      if (s === bs && a1 === k1 && S) {
+        if (kx < 0) kx = clashAt(bt, bc, bs);
+        ax = clashAt(t, c, s);
+      }
+      if (s < bs || a1 < k1 || (a1 === k1 && (ax < kx || (ax === kx && (a2 < k2 || (a2 === k2 && a3 < k3)))))) { bt = t; bs = s; bc = c; k1 = a1; kx = ax; k2 = a2; k3 = a3; }
       return true;
     };
     for (let c = 0; c < C; c++) {
@@ -510,7 +543,8 @@ export function drift(M: Model, sch: Schedule) {
 
 /**
  * The number every search makes smaller: the day's length, then a little for categories left idle;
- * once published, also the time categories start later than published and the ones on another court.
+ * once published, also the time categories start later than published and the ones on another court;
+ * where seconds count, the time clubs are expected to be short of them.
  */
 export function score(M: Model, sch: Schedule): number {
   let excess = 0, unplaced = 0;
@@ -519,7 +553,8 @@ export function score(M: Model, sch: Schedule): number {
     excess += sch.divEnd[i] - sch.divStart[i] - d.work;
   });
   const dr = drift(M, sch);
-  return sch.end_ + 0.1 * excess / Math.max(1, M.divisions.length) + unplaced * 1e7 + LATE_WEIGHT * dr.later + MOVE_COST * dr.moved;
+  const sec = M.seconds ? SECOND_WEIGHT * secondsClash(M, sch).cost : 0;
+  return sch.end_ + 0.1 * excess / Math.max(1, M.divisions.length) + unplaced * 1e7 + LATE_WEIGHT * dr.later + MOVE_COST * dr.moved + sec;
 }
 
 // ---------- plans ----------

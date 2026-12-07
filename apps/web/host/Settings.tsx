@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
-  boutSeconds, checkDays, checkSettings, defaultDay, MAX_COURTS, MAX_DAYS,
-  type Action, type Day, type Problem, type Settings, type StateReply,
+  boutSeconds, checkDays, checkSettings, defaultDay, MAX_COURTS, MAX_DAYS, MAX_SECONDS, secondClubs,
+  type Action, type Day, type Problem, type Settings, type State, type StateReply,
 } from '@court-flow/shared';
 import { ApiError } from '../src/api.ts';
 import { mss, type Key, type T } from '../src/i18n.ts';
@@ -282,6 +282,14 @@ export function SettingsPage({ t, reply, act, onDirty }: {
         </div>
       </Section>
 
+      <Section title={t('secSeconds')} help={t('secondsHelp')}>
+        <div>
+          <label className="check"><input type="checkbox" checked={s.seconds} onChange={e => setS({ seconds: e.target.checked })} /> {t('secondsOn')}</label>
+          <div className="help">{t('secondsOnHelp')}</div>
+        </div>
+        {s.seconds && <SecondsOf t={t} state={reply.state} of={s.secondsOf} error={err('secondsOf')} onChange={of => setS({ secondsOf: of })} />}
+      </Section>
+
       <Section title={t('secReception')} help={t('receptionHelp')}>
         {s.events === 'P' ? <p className="help">{t('weighInNoK')}</p> : (
           <>
@@ -319,6 +327,45 @@ export function SettingsPage({ t, reply, act, onDirty }: {
           </Field>
         </div>
       </Section>
+    </div>
+  );
+}
+
+/** Seconds per club: one unless set; a club set back to one is left out of the record. */
+function SecondsOf({ t, state, of, error, onChange }: { t: T; state: State; of: Record<string, number>; error: string | null; onChange: (of: Record<string, number>) => void }) {
+  const clubs = useMemo(() => secondClubs(state), [state]);
+  const people = useMemo(() => {
+    const club = new Map(state.athletes.map(a => [a.id, a.club]));
+    const n = new Map<string, number>();
+    const seen = new Set<string>();
+    for (const e of state.entries) if (!e.withdrawn) for (const a of e.athleteIds) {
+      if (seen.has(a)) continue;
+      seen.add(a);
+      const c = club.get(a) ?? '';
+      n.set(c, (n.get(c) ?? 0) + 1);
+    }
+    return n;
+  }, [state]);
+  const set = (club: string, n: number) => {
+    const next = { ...of };
+    if (n === 1) delete next[club]; else next[club] = n;
+    onChange(next);
+  };
+  if (!clubs.length) return <p className="help">{t('secondsNoClubs')}</p>;
+  return (
+    <div>
+      <div className="small"><b>{t('secondsClubs')}</b></div>
+      <div className="secgrid">
+        {clubs.map(c => (
+          <label key={c} className="row nowrap secitem">
+            <span className="grow">{c} <span className="small muted">{t('secondsPeople', { n: people.get(c) ?? 0 })}</span></span>
+            <select className="field narrow" style={{ width: 'auto' }} value={of[c] ?? 1} onChange={e => set(c, Number(e.target.value))}>
+              {Array.from({ length: MAX_SECONDS }, (_, i) => <option key={i} value={i + 1}>{t('secondsN', { n: i + 1 })}</option>)}
+            </select>
+          </label>
+        ))}
+      </div>
+      {error && <span className="err-text">{error}</span>}
     </div>
   );
 }

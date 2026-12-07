@@ -1,5 +1,6 @@
 // A tournament's settings: its shape (events, order, courts), its days, and every time the timetable
 // uses. Nothing is fixed by the app: each tournament sets its own, and new ones start from the last.
+import { checkSecondsOf } from './seconds.ts';
 
 /** Which events the tournament holds. */
 export type Events = 'K' | 'P' | 'KP';
@@ -71,6 +72,10 @@ export interface Settings {
   weighIn: boolean;
   /** How far over a category's upper limit a weight may be and still pass, in kg (0 to 5). */
   weighTolerance: number;
+  /** The timetable keeps each club's bouts on other courts at once within its seconds (see seconds.ts). */
+  seconds: boolean;
+  /** Seconds per club (by club name); a club not here has one. */
+  secondsOf: Record<string, number>;
 }
 
 export const MAX_COURTS = 8;
@@ -104,6 +109,8 @@ export const DEFAULT_SETTINGS: Settings = {
   alertAhead: 2,
   weighIn: false,
   weighTolerance: 0,
+  seconds: false,
+  secondsOf: {},
 };
 
 /** The time one bout takes on the timetable, rounded up to the half minute. */
@@ -149,6 +156,8 @@ export function checkSettings(s: Settings): Problem[] {
   if (!int(s.waitAhead, 1, 10)) p('waitAhead', 'range');
   if (!int(s.alertAhead, 0, 20)) p('alertAhead', 'range');
   if (typeof s.weighIn !== 'boolean') p('weighIn', 'format');
+  if (typeof s.seconds !== 'boolean') p('seconds', 'format');
+  { const why = checkSecondsOf(s.secondsOf); if (why) p('secondsOf', why === 'range' ? 'range' : 'format'); }
   if (typeof s.weighTolerance !== 'number' || !(s.weighTolerance >= 0 && s.weighTolerance <= 5) || Math.abs(Math.round(s.weighTolerance * 10) - s.weighTolerance * 10) > 1e-9) p('weighTolerance', 'range');
   return out;
 }

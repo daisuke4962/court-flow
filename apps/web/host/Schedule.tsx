@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  boutNo, boutNumbers, buildModel, clock, decode, drift, finalOf, keptNumbers, numberBouts, publicationDiffers, publishTimes, quickPlan, toIds, toOrders,
+  boutNo, boutNumbers, buildModel, clock, decode, drift, finalOf, keptNumbers, numberBouts, publicationDiffers, publishTimes, quickPlan, secondsClash, toIds, toOrders,
   type Action, type CourtKind, type Model, type Plan, type Schedule, type StateReply,
 } from '@court-flow/shared';
 import type { Key, T } from '../src/i18n.ts';
@@ -163,6 +163,7 @@ export function SchedulePage({ t, reply, act }: { t: T; reply: StateReply; act: 
         {estimated > 0 && ` ${t('schEstimatedNote', { n: estimated })}`}
       </p>
 
+      {plan && sch && M.seconds && <SecondsBox t={t} M={M} sch={sch} />}
       {!M.divisions.length && <p className="muted">{t('schNoCats')}</p>}
       {M.divisions.length > 0 && !plan && <p className="muted">{t('schNoPlan')}</p>}
       {sch && sch.stuck.length > 0 && <p className="warn-text small">{t('schStuck', { names: sch.stuck.map(d => name(M.divisions[d].catId)).join('、') })}</p>}
@@ -288,6 +289,45 @@ function Proposal({ t, M, sch, p, name, onUse, onDrop }: {
         <button className="btn ghost" onClick={onDrop}>{t('propDrop')}</button>
         <span className="help">{t('propHelp')}</span>
       </div>
+    </div>
+  );
+}
+
+/** Where a club may be short of seconds: the sure clashes, then those that depend on who wins. */
+const MAYBE = 0.2, SHOW = 30;
+function SecondsBox({ t, M, sch }: { t: T; M: Model; sch: Schedule }) {
+  const [open, setOpen] = useState(false);
+  const { sure, maybe } = useMemo(() => {
+    const all = secondsClash(M, sch, true).clashes;
+    return {
+      sure: all.filter(x => x.p >= 0.99).sort((a, b) => a.from - b.from || a.club.localeCompare(b.club, 'ja')),
+      maybe: all.filter(x => x.p < 0.99 && x.p >= MAYBE),
+    };
+  }, [M, sch]);
+  const row = (x: (typeof sure)[number], p?: boolean) => (
+    <li key={`${x.club}|${x.from}|${x.courts.join()}`}>
+      <b>{x.club}</b> {clock(x.from)}〜{clock(x.to)} <span className="muted">{x.courts.map(c => t('schCourt', { n: c + 1 })).join('・')}</span>
+      {p && <span className="muted"> {t('secClashP', { p: Math.round(x.p * 100) })}</span>}
+    </li>
+  );
+  return (
+    <div className={`subcard ${sure.length ? 'warnbox' : ''}`}>
+      <div className="row">
+        <b className="grow">{t('secClashTitle')}</b>
+        {maybe.length > 0 && <button className="btn sm" onClick={() => setOpen(!open)}>{t(open ? 'secClashHide' : 'secClashShow')}</button>}
+      </div>
+      <p className="help">{t('secClashHelp')}</p>
+      {!sure.length && <p className="small">{t('secClashNoSure')}</p>}
+      {sure.length > 0 && <>
+        <p className="small warn-text">{t('secClashSure', { n: sure.length })}</p>
+        <ul className="small seclist">{sure.slice(0, SHOW).map(x => row(x))}</ul>
+        {sure.length > SHOW && <p className="small muted">{t('secClashMore', { n: sure.length - SHOW })}</p>}
+      </>}
+      <p className="small muted">{t('secClashMaybe', { n: maybe.length, p: MAYBE * 100 })}</p>
+      {open && <>
+        <ul className="small seclist">{maybe.slice(0, SHOW).map(x => row(x, true))}</ul>
+        {maybe.length > SHOW && <p className="small muted">{t('secClashMore', { n: maybe.length - SHOW })}</p>}
+      </>}
     </div>
   );
 }

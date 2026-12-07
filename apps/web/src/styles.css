@@ -564,3 +564,10 @@ button.tag{cursor:pointer}
 .desksign ul{list-style:none;padding:0;margin:0;font-size:7mm;line-height:1.5}
 .desksign ul.cols{columns:2;column-gap:12mm;font-size:5.5mm;text-align:left}
 .desksign .desknote{margin-top:auto;font-size:5mm}
+
+
+/* seconds */
+.secgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:4px 16px;margin-top:6px}
+.secitem{gap:8px;padding:3px 0;border-bottom:1px solid var(--line);white-space:normal}
+.secitem .grow{min-width:0}
+.seclist{margin:4px 0;padding-left:1.2em;display:flex;flex-direction:column;gap:2px}

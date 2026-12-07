@@ -129,7 +129,8 @@ test('bracket bouts: byes skipped, rounds chained, third place only with two rea
 test('every plan the scheduler runs keeps the rules, for each order of events', () => {
   for (const order of ['poomsaeFirst', 'courtByCourt', 'parallel'] as const) {
     for (const seed of [1, 2, 3]) {
-      const s = sample(14, 6, 12, seed, x => apply(x, { t: 'settings', settings: { ...x.settings, order } }));
+      // Odd seeds also mind seconds, which changes which bout a free court takes.
+      const s = sample(14, 6, 12, seed, x => apply(x, { t: 'settings', settings: { ...x.settings, order, seconds: seed % 2 === 1 } }));
       const M = buildModel(s, 'd1');
       const sch = decode(M, quickPlan(M));
       assert.deepEqual(verify(M, sch), [], `${order} ${seed}`);

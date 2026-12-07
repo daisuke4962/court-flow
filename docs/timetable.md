@@ -71,6 +71,16 @@ flowchart LR
    - 公開と違うコートへ移ったカテゴリの数（1つにつき10分ぶん）
 
    一日を数分縮めるために、多くの選手の予定を崩すことはしません。
+4. **セコンドの重なりを避ける**設定のときは、セコンドが足りなくなる時間の見込みも足します（下の「セコンドの重なり」）。
+
+### セコンドの重なり（設定したときだけ）
+
+公式大会のようにセコンドを登録する大会では、所属ごとのセコンドの人数を入れます（初めは1人）。同じ所属の試合が、その人数より多くのコートで同時に進まないようにします。コートの移動に2分を見ます。
+
+- **だれが出るかの見込み**：キョルギの1回戦（抽選の後）と総当たりは確かです。プムセは抽選の演技順から、一人ずつのおおよその時刻を出します。2回戦から先は、毎試合五分五分として勝ち上がる確率で見ます。抽選の前は、カテゴリのだれが当たってもおかしくないとして見ます。
+- **点数**：コートごとに「その所属がいる確率」を出し、セコンドの人数を超える分の見込み時間を足し合わせます。そこへさらに「足りなくなる確率」を掛けるので、確かな重なりは強く、2人の番狂わせが要るような重なりはほとんど数えません。重みは1秒につき0.3です。試した例（4面・約10時間半の大会3つ）では、重なりの見込み時間が3〜4割減り（確かな重なりの時間は例によってほぼ0〜4割半）、一日の終わりは10〜20分ほど遅れました。重みを1にすると終わりが最大2時間半あまり遅れたため、軽くしています。
+- **一日をたどる計算でも避けます**：コートが空いたとき、同じ時刻に始められる試合が複数あれば、他のコートに同じ所属がいない試合を先にします。終わる時刻は変わらず、これだけで重なりの見込み時間が1〜4割減りました。
+- 避けきれなかった重なりは、タイムスケジュールの画面に「確実に重なる」と「勝ち上がり次第で重なるおそれ（20%以上）」に分けて出します。
 
 ## 4. まず素早く一つ作る（優先規則）
 
@@ -155,6 +165,7 @@ flowchart LR
 |---|---|
 | モデル、一日をたどる計算、点数、優先規則、焼きなまし | [packages/shared/src/schedule.ts](../packages/shared/src/schedule.ts) |
 | 時刻の幅（100回のたどり直し） | [packages/shared/src/forecast.ts](../packages/shared/src/forecast.ts) |
+| セコンドの重なり（確率と点数） | [packages/shared/src/seconds.ts](../packages/shared/src/seconds.ts) |
 | 画面の裏で探す処理 | [apps/web/src/planner.worker.ts](../apps/web/src/planner.worker.ts) |
 | 手法の比較 | [bench/](../bench/README.md) |
 
@@ -169,6 +180,8 @@ flowchart LR
 **Plans and times are separate.** A plan is only each court's list of categories. The times come from running the day forward (a list scheduler): whenever a court is free, it starts the bout that can begin soonest without breaking a rule. The same plan always gives the same times, so the record keeps only the plan, and the day itself runs on the same code. Two categories that share a competitor never overlap (with changing time between); in the benchmark this coarse, safe rule ended the day no later on average than tracking competitors bout by bout. Once a timetable is published, no category starts before its published time.
 
 **Scoring.** The end of the day, plus a little for categories left stretched out; after publication, also 0.5 per second a category runs later than published and 10 minutes per category moved to another court, so a search never breaks many people's plans to save a few minutes.
+
+**Seconds (optional).** Where seconds are registered, each club has a number of them (one unless set), and its bouts on other courts at once should not need more (with 2 minutes to move between courts). Round one after the draw, round robins and the poomsae performance order are sure; later rounds count by the chance of getting there, every bout an even match. The score adds the expected time a club is short of seconds, times the chance it is short at all, at 0.3 per second: in tests (three tournaments, 4 courts, about 10.5 hours) the expected clash time fell by 30–40% (sure clashes by roughly 0–45%, depending on the case) and the day ended 10–20 minutes later (a weight of 1 cost up to 2.5 hours). The list scheduler also breaks ties between bouts that can start at the same moment in favour of the one whose clubs are not busy elsewhere, which alone cut the expected clash time by 10–40% at no cost. Clashes left are listed on the timetable page, sure ones apart from those that depend on who wins.
 
 **Search.** A quick plan comes from three priority rules (largest work first, longest alone-on-a-court first, list order), each category going to the least-loaded court. Simulated annealing then improves it, for 5, 15 or 30 seconds in a Web Worker. It moves a category to another court (40%; half the time from the court that ends last), swaps two (30%), or reorders a court (30%). The temperature falls from 120 to 2 seconds, and the search restarts from the best after 1,500 moves without improving. Plain re-evaluation reaches 14,000–19,000 plans per second. A better plan replaces the current one (a worse one does not); on the day it is shown as a proposal beside the current plan, for the organiser to take or leave. Courts and order can always be changed by hand.
 
