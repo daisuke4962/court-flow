@@ -25,11 +25,13 @@
 //
 // View-only pages (monitors, phones; from this PC, the venue's network or the outside link):
 //   GET  /api/public/state?rev=&file=  -> PublicReply, or 204 while the tournament has not changed
+//   GET  /api/public/referees?n=        -> RefFeedReply (for Referee Flow; the venue's network only, not the outside link)
 import type { CarriedTimes } from './timing.ts';
 import type { Action, Refusal, State } from './state.ts';
 import type { Field } from './import.ts';
 import type { Category } from './categories.ts';
 import type { Day } from './settings.ts';
+import type { RefFeed } from './refereeFeed.ts';
 
 export interface StateReply {
   app: string;          // version
@@ -111,3 +113,6 @@ export const BACKUP_FOLDER_NAME = 'CourtFlow-backup';
 export interface BackupDrive { root: string; free: number; total: number; system: boolean }
 /** A record taken in from a backup: saved under its own name, or a new one when that name is taken by a different record. */
 export interface ImportRecordReply { file: string; renamed: boolean; same: boolean }
+
+/** Each court's bouts to come, for Referee Flow (see refereeFeed.ts), with the server's time of day (seconds). */
+export interface RefFeedReply extends RefFeed { app: string; file: string; rev: number; now: number; practice: boolean }

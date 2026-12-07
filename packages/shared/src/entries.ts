@@ -16,6 +16,10 @@ export interface Athlete {
   /** School year as written (小3, 中1, 年長 …), for tournaments that group by it. */
   grade: string;
   club: string;
+  /** Nationality as a three-letter code (JPN), or '' / missing when not known: then Referee Flow does not check it. */
+  nat?: string;
+  /** Prefecture or region, for keeping referees from the same region apart (Referee Flow). */
+  region?: string;
   /** Declared weight in kg, or null. */
   weight: number | null;
   /** Belt or dan as written (3級, 初段, 1品 …). */
@@ -68,7 +72,7 @@ export function personKey(a: Pick<Athlete, 'name' | 'birth'>): string {
   return `${a.name.normalize('NFKC').replace(/\s+/g, '').toLowerCase()}|${a.birth}`;
 }
 
-export type AthleteProblem = 'name' | 'sex' | 'birth' | 'weight' | 'length';
+export type AthleteProblem = 'name' | 'sex' | 'birth' | 'weight' | 'length' | 'nat';
 
 export function checkAthlete(a: Athlete): AthleteProblem[] {
   const out: AthleteProblem[] = [];
@@ -77,6 +81,9 @@ export function checkAthlete(a: Athlete): AthleteProblem[] {
   if (!['M', 'F', ''].includes(a.sex)) out.push('sex');
   if (typeof a.birth !== 'string' || (a.birth !== '' && !isRealDate(a.birth))) out.push('birth');
   if (a.weight !== null && !(typeof a.weight === 'number' && a.weight >= 10 && a.weight <= 250)) out.push('weight');
+  // Records from before these fields have neither.
+  if (a.nat !== undefined && (typeof a.nat !== 'string' || (a.nat !== '' && !/^[A-Z]{3}$/.test(a.nat)))) out.push('nat');
+  if (a.region !== undefined && (typeof a.region !== 'string' || a.region.length > MAX_TEXT)) out.push('length');
   for (const k of ['name', 'kana', 'grade', 'club', 'rank', 'note'] as const) {
     if (typeof a[k] !== 'string' || a[k].length > (k === 'note' ? 500 : MAX_TEXT)) { out.push('length'); break; }
   }

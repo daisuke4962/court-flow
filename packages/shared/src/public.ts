@@ -8,7 +8,7 @@ import type { State } from './state.ts';
 export function publicState(s: State, names: boolean): State {
   return {
     ...s,
-    athletes: s.athletes.map(a => ({ ...blankAthlete(a.id), name: names ? a.name : '', kana: names ? a.kana : '', club: a.club })),
+    athletes: s.athletes.map(a => ({ ...blankAthlete(a.id), name: names ? a.name : '', kana: names ? a.kana : '', club: a.club, ...(a.nat ? { nat: a.nat } : {}) })),
     entries: s.entries.map(e => ({ ...e, label: names ? e.label : '', categoryHint: '' })),
     seeds: {},
     checkins: {},

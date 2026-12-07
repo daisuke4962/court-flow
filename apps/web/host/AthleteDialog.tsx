@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  blankAthlete, checkAthlete, readDate, readWeight,
+  blankAthlete, checkAthlete, readDate, readNat, readWeight,
   type Action, type Athlete, type Entry, type EventKind, type Sex, type State,
 } from '@court-flow/shared';
 import { ApiError, failText, newId } from '../src/api.ts';
@@ -16,6 +16,7 @@ export function AthleteDialog({ t, state, athlete, act, onClose }: {
   const [a, setA] = useState<Athlete>(base);
   const [birth, setBirth] = useState(base.birth);
   const [weight, setWeight] = useState(base.weight === null ? '' : String(base.weight));
+  const [natText, setNatText] = useState(base.nat ?? '');
   const part = (ev: EventKind): Part => {
     const existing = state.entries.find(e => e.event === ev && e.type === 'single' && e.athleteIds[0] === base.id);
     return { on: !!existing, hint: existing?.categoryHint ?? '', withdrawn: existing?.withdrawn ?? false, existing };
@@ -30,12 +31,17 @@ export function AthleteDialog({ t, state, athlete, act, onClose }: {
   const save = async () => {
     const b = readDate(birth);
     const w = readWeight(weight);
+    const nat = readNat(natText);
     const next: Athlete = { ...a, name: a.name.trim(), birth: b ?? '', weight: w === null || Number.isNaN(w) ? null : w };
+    // The fields stay away from athletes that never had them, so nothing changes for them.
+    if (nat || a.nat !== undefined) next.nat = nat ?? '';
+    if (!next.region && a.region === undefined) delete next.region;
     const problems = checkAthlete(next);
     if (b === null) problems.push('birth');
     if (w !== null && Number.isNaN(w)) problems.push('weight');
+    if (nat === null) problems.push('nat');
     if (problems.length) {
-      const key: Record<string, Key> = { name: 'aName', birth: 'aBirth', weight: 'aWeight', length: 'aLength', sex: 'aName' };
+      const key: Record<string, Key> = { name: 'aName', birth: 'aBirth', weight: 'aWeight', length: 'aLength', sex: 'aName', nat: 'aNat' };
       setErr([...new Set(problems)].map(x => t(key[x])).join(' '));
       return;
     }
@@ -87,6 +93,8 @@ export function AthleteDialog({ t, state, athlete, act, onClose }: {
           <Text label={t('birth')} value={birth} placeholder="2012-04-05" onChange={v => { setErr(''); setBirth(v); }} />
           <Text label={t('grade')} value={a.grade} onChange={v => set({ grade: v })} />
           <Text label={t('club')} value={a.club} onChange={v => set({ club: v })} list="clubs" />
+          <Text label={t('nat')} value={natText} placeholder="JPN" onChange={v => { setErr(''); setNatText(v); }} />
+          <Text label={t('region')} value={a.region ?? ''} onChange={v => set({ region: v })} />
           <Text label={t('weight')} value={weight} onChange={v => { setErr(''); setWeight(v); }} />
           <Text label={t('rank')} value={a.rank} onChange={v => set({ rank: v })} />
         </div>

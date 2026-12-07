@@ -12,9 +12,9 @@ import QRCode from 'qrcode';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  apply, carriedTimes, check, FIELDS, freshChecklist, initialState, publicState, replay, STAFF_ACTIONS, staffState,
+  apply, carriedTimes, check, FIELDS, freshChecklist, initialState, publicState, refereeFeed, replay, STAFF_ACTIONS, staffState,
   type Action, type ActRequest, type DevicesReply, type PublicReply, type StaffActRequest, type StaffReply, type TunnelReply, type CategoriesReply, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
-  type SheetsReply, type State, type StateReply, type TimingReply, type ImportRecordReply,
+  type SheetsReply, type State, type StateReply, type TimingReply, type ImportRecordReply, type RefFeedReply,
 } from '@court-flow/shared';
 import { Store, lastName, readOther } from './store.ts';
 import { Backup, drives } from './backup.ts';
@@ -203,6 +203,27 @@ app.get('/api/public/state', (req, res) => {
   // From outside the venue every request goes through the tunnel, which takes only so many at once.
   const head: Omit<PublicReply, 'state'> = { app: APP_VERSION, file: store.name, rev, now: secondsNow(), names, poll: outside ? 15 : 5, practice: !!store.practice };
   res.type('json').send(`${JSON.stringify(head).slice(0, -1)},"state":${publicJson(names)}}`);
+});
+
+// ---------- Referee Flow ----------
+
+// The referee assignment app, on the chair's PC on the venue's network, asks every few seconds for each
+// court's bouts to come. Not through the outside link: it carries names and who may meet whom. Worked out
+// once per change and per quarter minute (the expected times move with the clock).
+let feedCache: { key: string; json: string } | null = null;
+app.get('/api/public/referees', (req, res) => {
+  if (viaTunnel(req.headers)) return res.status(404).end();
+  res.setHeader('Cache-Control', 'no-store');
+  const n = Math.min(50, Math.max(1, Math.round(Number(req.query.n)) || 12));
+  const now = secondsNow();
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const key = `${store.name}|${rev}|${n}|${today}|${Math.floor(now / 15)}`;
+  if (feedCache?.key !== key) {
+    const body: RefFeedReply = { app: APP_VERSION, file: store.name, rev, now, practice: !!store.practice, ...refereeFeed(state, today, now, n) };
+    feedCache = { key, json: JSON.stringify(body) };
+  }
+  res.type('json').send(feedCache.json);
 });
 
 // ---------- the link from outside the venue ----------

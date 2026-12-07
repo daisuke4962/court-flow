@@ -98,7 +98,7 @@ export function EntriesPage({ t, reply, act }: { t: T; reply: StateReply; act: (
                     <td className="num">{a.birth}</td>
                     <td className="num">{ageOn(a.birth, on) ?? ''}</td>
                     <td>{a.grade}</td>
-                    <td>{a.club}</td>
+                    <td>{a.club}{a.nat && <span className="tag">{a.nat}</span>}</td>
                     <td className="num">{a.weight !== null ? t('kg', { n: a.weight }) : ''}</td>
                     <td>{a.rank}</td>
                     <td><EntryCell t={t} e={k} /></td>

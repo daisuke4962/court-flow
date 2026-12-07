@@ -5,6 +5,7 @@ import {
   blankAthlete, isRealDate, personKey, TEAM_MAX, TEAM_MIN,
   type Athlete, type Entry, type EntryType, type Sex,
 } from './entries.ts';
+import { readNat } from './nations.ts';
 
 // ---------- CSV ----------
 
@@ -39,7 +40,7 @@ export function parseCsv(text: string): string[][] {
 
 export const FIELDS = [
   'name', 'lastName', 'firstName', 'kana', 'lastKana', 'firstKana',
-  'sex', 'birth', 'grade', 'club', 'weight', 'rank',
+  'sex', 'birth', 'grade', 'club', 'nat', 'region', 'weight', 'rank',
   'events', 'kyorugi', 'poomsae', 'category', 'kyorugiCategory', 'poomsaeCategory',
   'poomsaeType', 'group', 'note',
 ] as const;
@@ -60,6 +61,8 @@ const SYNONYMS: Record<Field, string[]> = {
   sex: ['性別', '男女', 'sex', 'gender'],
   birth: ['生年月日', '誕生日', 'birth', 'birthday', 'dateofbirth', 'dob', '生年'],
   grade: ['学年', 'grade', 'schoolyear'],
+  nat: ['国籍', '国', '国名', 'nationality', 'country', 'nat', 'noc', 'nation'],
+  region: ['都道府県', '県', '地域', '地区', '支部', 'region', 'prefecture', 'area'],
   club: ['所属', '所属道場', '道場', '道場名', 'クラブ', 'チーム', '団体名', 'club', 'dojang', 'team', '所属先', '所属団体'],
   weight: ['体重', '申告体重', 'weight', 'kg', '体重kg'],
   rank: ['級段', '級', '段', '級・段', '段級', 'rank', 'belt', 'dan', 'poom', '帯'],
@@ -171,7 +174,7 @@ export function readType(s: string): EntryType | null {
 
 // ---------- rows -> athletes and entries ----------
 
-export type RowProblem = 'name' | 'sex' | 'birth' | 'weight' | 'events' | 'type';
+export type RowProblem = 'name' | 'sex' | 'birth' | 'weight' | 'events' | 'type' | 'nat';
 
 export interface ParsedRow {
   /** 1-based row number in the sheet, as Excel shows it. */
@@ -227,6 +230,13 @@ export function readRows(rows: string[][], headerRow: number, m: Mapping, newId:
       name, kana, sex, birth, weight,
       grade: clean(get(r, 'grade')), club: clean(get(r, 'club')), rank: clean(get(r, 'rank')), note: clean(get(r, 'note')),
     };
+    // Only sheets with these columns give athletes the fields (older records have neither).
+    if (c.nat >= 0) {
+      const nat = readNat(get(r, 'nat'));
+      if (nat === null) problems.push('nat');
+      athlete.nat = nat ?? '';
+    }
+    if (c.region >= 0) athlete.region = clean(get(r, 'region'));
     out.push({
       line: i + 1, athlete, K, P, pType, group,
       kCategory: kCategory || (K && !P ? category : ''),

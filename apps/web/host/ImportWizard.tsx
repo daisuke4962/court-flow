@@ -12,7 +12,7 @@ const SHEET_ERR: Record<string, Key> = {
   xls: 'sheetXls', damaged: 'sheetDamaged', empty: 'sheetEmpty', tooBig: 'sheetTooBig', unknown: 'sheetUnknown',
 };
 const PROBLEM: Record<ParsedRow['problems'][number], Key> = {
-  name: 'pName', sex: 'pSex', birth: 'pBirth', weight: 'pWeight', events: 'pEvents', type: 'pType',
+  name: 'pName', sex: 'pSex', birth: 'pBirth', weight: 'pWeight', events: 'pEvents', type: 'pType', nat: 'pNat',
 };
 
 /**
