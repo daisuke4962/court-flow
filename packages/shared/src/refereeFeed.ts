@@ -50,6 +50,8 @@ export interface RefFeed {
   day: { id: string; date: string; n: number } | null;
   courts: number;
   items: RefFeedItem[];
+  /** The day's bouts (and poomsae groups) that have ended, by id: so Referee Flow need not guess. */
+  ended: string[];
   competitors: Record<string, RefCompetitor>;
 }
 
@@ -73,7 +75,7 @@ export function roundName(l: BoutLabel): string {
 /** Each court's next `perCourt` items on the day being run, as of `now` (seconds from midnight). */
 export function refereeFeed(s: State, today: string, now: number, perCourt: number): RefFeed {
   const day = feedDay(s, today);
-  const empty: RefFeed = { day: null, courts: 0, items: [], competitors: {} };
+  const empty: RefFeed = { day: null, courts: 0, items: [], ended: [], competitors: {} };
   if (!day) return empty;
   const tt = dayTimetable(s, day.id, now);
   const dayInfo = { id: day.id, date: day.date, n: s.days.findIndex(d => d.id === day.id) + 1 };
@@ -107,7 +109,11 @@ export function refereeFeed(s: State, today: string, now: number, perCourt: numb
   };
 
   const byCourt = M.courts.map(() => [] as typeof tt.bouts);
-  for (const b of tt.bouts) if (M.done[b.task] < 0) byCourt[b.court].push(b);
+  const ended: string[] = [];
+  for (const b of tt.bouts) {
+    if (M.done[b.task] < 0) byCourt[b.court].push(b);
+    else ended.push(`${b.catId}|${boutKey(M.tasks[b.task])}`);
+  }
   const items: RefFeedItem[] = [];
   byCourt.forEach(list => {
     list.sort((a, b) => a.start - b.start || a.no - b.no);
@@ -144,5 +150,5 @@ export function refereeFeed(s: State, today: string, now: number, perCourt: numb
       regions: uniq(members.map(a => a.region)),
     };
   }
-  return { day: dayInfo, courts: M.courts.length, items, competitors };
+  return { day: dayInfo, courts: M.courts.length, items, ended, competitors };
 }

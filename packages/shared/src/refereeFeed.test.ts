@@ -83,6 +83,9 @@ test('the feed lists the bouts to come in order, with who may still come into ea
   const final2 = g.items.find(i => i.round === 'F')!;
   assert.deepEqual(final2.sides[0], { entry: 'e1', possible: ['e1'] });
   assert.equal(g.items.filter(i => i.event === 'K').length, 2);
+  // Ended bouts are listed, so Referee Flow knows rather than guesses.
+  assert.deepEqual(f.ended, []);
+  assert.deepEqual(g.ended, [`k|${sf.key}`]);
   // Fewer per court when asked.
   assert.equal(refereeFeed(s, '2027-03-06', 9 * 3600, 1).items.length, 1);
 });
