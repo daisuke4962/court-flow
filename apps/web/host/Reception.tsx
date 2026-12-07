@@ -1,14 +1,16 @@
 // HQ's view of reception: the same list the reception desk works on (HQ can tick people in too), with
 // what only HQ decides: withdrawing a competitor who never came, and for a weight outside its category,
 // moving them to a category that fits or letting the weight stand.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  ageBaseDate, athleteMisfit, type Action, type ReceptionRow, type StateReply,
+  ageBaseDate, athleteMisfit, receptionRows, type Action, type ReceptionRow, type StateReply,
 } from '@court-flow/shared';
 import { failText } from '../src/api.ts';
 import { dayUnderWay, nowSec, runningDay, today } from '../src/clock.ts';
 import type { T } from '../src/i18n.ts';
 import { bandText, ReceptionBoard, type Filter } from '../src/Reception.tsx';
+import { printPage } from '../src/print.ts';
+import { DeskEditor, DeskSigns } from './Desks.tsx';
 
 export function ReceptionPage({ t, reply, act }: { t: T; reply: StateReply; act: (...a: Action[]) => Promise<void> }) {
   const s = reply.state;
@@ -18,6 +20,23 @@ export function ReceptionPage({ t, reply, act }: { t: T; reply: StateReply; act:
   const live = dayUnderWay(s, day);
   const on = ageBaseDate(s.settings, s.days, today());
   const first = s.days[0].id;
+  const rows = useMemo(() => receptionRows(s, day.id), [s, day.id]);
+  const plan = s.desks[day.id] ?? null;
+  // Which desk's competitors the list shows (0: everyone).
+  const [desk, setDesk] = useState(0);
+  const shownDesk = plan && desk <= plan.count ? desk : 0;
+  // The desk signs, put on the page (out of sight) while they print.
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    if (!printing) return;
+    let live = true;
+    const id = setTimeout(() => {
+      printPage(`${s.settings.name || t('untitled')}_${t('deskPrint')}`)
+        .catch(() => setNote({ kind: 'err', text: t('saveFailed') }))
+        .finally(() => { if (live) setPrinting(false); });
+    }, 100);
+    return () => { live = false; clearTimeout(id); };
+  }, [printing, s.settings.name, t]);
   const dayKyorugi = useMemo(() => s.categories.filter(c => c.event === 'K' && c.type === 'single' && (c.dayId || first) === day.id), [s.categories, first, day.id]);
 
   const send = async (...a: Action[]) => {
@@ -70,6 +89,8 @@ export function ReceptionPage({ t, reply, act }: { t: T; reply: StateReply; act:
 
   return (
     <div className="receptionpage">
+      {printing && <div className="deskprint"><DeskSigns t={t} s={s} day={day} rows={rows} /></div>}
+      <div className="noprint">
       <p className="help">{t('recHqHelp')}</p>
       {s.settings.events !== 'P' && !s.settings.weighIn && <p className="help">{t('recWeighOff')}</p>}
       {s.days.length > 1 && (
@@ -78,7 +99,15 @@ export function ReceptionPage({ t, reply, act }: { t: T; reply: StateReply; act:
         </div>
       )}
       {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
-      <ReceptionBoard t={t} s={s} day={day} send={a => send(a)} extra={extra} />
+      <DeskEditor t={t} s={s} day={day} rows={rows} send={a => send(a)} onPrint={() => setPrinting(true)} />
+      {plan && (
+        <div className="choice">
+          <button className={shownDesk === 0 ? 'on' : ''} onClick={() => setDesk(0)}>{t('deskAll')}</button>
+          {Array.from({ length: plan.count }, (_, i) => <button key={i} className={shownDesk === i + 1 ? 'on' : ''} onClick={() => setDesk(i + 1)}>{t('deskName', { n: i + 1 })}</button>)}
+        </div>
+      )}
+      <ReceptionBoard t={t} s={s} day={day} desk={shownDesk} send={a => send(a)} extra={extra} />
+      </div>
     </div>
   );
 }

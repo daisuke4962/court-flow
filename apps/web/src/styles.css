@@ -547,3 +547,20 @@ button.tag{cursor:pointer}
 .rostable tr.bad td{background:#fde8ea}
 .ptable tr.rosfirst td{border-top:.4mm solid #333}
 .cardpeople{margin:2mm 0;font-size:4.2mm}
+
+/* reception desks */
+.deskgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.deskcol{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;background:#fff}
+.deskitem{gap:6px;border-top:1px solid var(--line);padding-top:6px;white-space:normal}
+.deskitem .grow{min-width:0}
+.desktag{white-space:nowrap}
+.pdesk{font-weight:700;margin-top:2px}
+.deskprint{display:none}
+@media print{.deskprint{display:block}}
+.desksign{align-items:center;text-align:center}
+.desksign .tourn{font-size:5mm}
+.desksign h1{font-size:46mm;line-height:1;margin:12mm 0 6mm}
+.desksign h2{font-size:8mm;margin:0 0 4mm}
+.desksign ul{list-style:none;padding:0;margin:0;font-size:7mm;line-height:1.5}
+.desksign ul.cols{columns:2;column-gap:12mm;font-size:5.5mm;text-align:left}
+.desksign .desknote{margin-top:auto;font-size:5mm}

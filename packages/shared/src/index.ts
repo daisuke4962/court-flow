@@ -20,3 +20,4 @@ export * from './checklist.ts';
 export * from './incidents.ts';
 export * from './roster.ts';
 export * from './timing.ts';
+export * from './desks.ts';

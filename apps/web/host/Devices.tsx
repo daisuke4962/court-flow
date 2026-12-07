@@ -34,12 +34,16 @@ export function DevicesPage({ t, reply, act, onDirty }: { t: T; reply: StateRepl
   };
   const s = reply.state;
   const courts = Math.max(1, ...s.days.map(x => x.courts));
+  // Reception split over desks (on any day): a code for each desk instead of one for reception.
+  const desks = Math.max(0, ...s.days.map(x => s.desks[x.id]?.count ?? 0));
+  const recTitle = t(s.settings.weighIn && s.settings.events !== 'P' ? 'staffReceptionWeigh' : 'staffReception');
   const host = addr ?? d?.addresses[0]?.address ?? null;
   const url = (q: string) => (d && host ? `http://${host}:${d.port}/staff/?k=${d.key}${q}` : '');
   const cards: { title: string; q: string; help: string }[] = [
     ...Array.from({ length: courts }, (_, c) => ({ title: t('schCourt', { n: c + 1 }), q: `&court=${c + 1}`, help: t('devCourtHelp') })),
     { title: t('staffWaiting'), q: '&view=waiting', help: t('devWaitingHelp') },
-    { title: t(s.settings.weighIn && s.settings.events !== 'P' ? 'staffReceptionWeigh' : 'staffReception'), q: '&view=reception', help: t('devReceptionHelp') },
+    ...(desks ? Array.from({ length: desks }, (_, i) => ({ title: t('deskName', { n: i + 1 }), q: `&view=reception&desk=${i + 1}`, help: t('devDeskHelp', { desk: t('deskName', { n: i + 1 }) }) }))
+      : [{ title: recTitle, q: '&view=reception', help: t('devReceptionHelp') }]),
     { title: t('staffAwards'), q: '&view=awards', help: t('devAwardsHelp') },
   ];
   const viewUrl = d && host ? `http://${host}:${d.port}/view/` : '';
@@ -86,7 +90,8 @@ export function DevicesPage({ t, reply, act, onDirty }: { t: T; reply: StateRepl
         <RoleCards t={t} s={s} note={note} roles={[
           ...Array.from({ length: courts }, (_, c): CardRole => ({ kind: 'court', court: c, url: url(`&court=${c + 1}`) })),
           { kind: 'waiting', url: url('&view=waiting') },
-          { kind: 'reception', url: url('&view=reception') },
+          ...(desks ? Array.from({ length: desks }, (_, i): CardRole => ({ kind: 'reception', desk: i + 1, url: url(`&view=reception&desk=${i + 1}`) }))
+            : [{ kind: 'reception', url: url('&view=reception') } as CardRole]),
           { kind: 'awards', url: url('&view=awards') },
           { kind: 'hq' },
         ]} />

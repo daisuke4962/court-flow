@@ -4,7 +4,7 @@
 // outside the venue names may be left out; then people find their bouts by club and bout number.
 import { useMemo, useState } from 'react';
 import {
-  boutNo, categoryBouts, clock, placings,
+  boutNo, categoryBouts, clock, desksOfRows, placings, receptionRows,
   type Category, type Forecast, type PublicReply, type Range, type WaitItem,
 } from '@court-flow/shared';
 import { LANG_NAMES, type Lang, type T } from '../src/i18n.ts';
@@ -63,6 +63,9 @@ function Find({ t, d, fc }: { t: T; d: DayData; fc: Forecast | null }) {
   const [open, setOpen] = useState<string | null>(null);
   const s = d.s;
   const key = norm(q);
+  // Where reception is split over desks: each competitor's desk on this day.
+  const plan = s.desks[d.day.id];
+  const desks = useMemo(() => (plan ? desksOfRows(s, d.day.id, receptionRows(s, d.day.id)) : null), [s, d.day.id, plan]);
   const hits = useMemo(() => {
     if (!key) return [];
     // A bout number: both its sides.
@@ -90,6 +93,10 @@ function Find({ t, d, fc }: { t: T; d: DayData; fc: Forecast | null }) {
         if (!e) return null;
         const cat = s.categories.find(c => c.id === s.assigned[id]);
         const name = shownName(e, d.athletes);
+        // A pair or team whose members check in at different desks names each one's desk.
+        const ds = desks ? e.athleteIds.filter(a => desks.has(a)).map(a => [a, desks.get(a)!] as const) : [];
+        const deskText = !ds.length ? '' : ds.every(x => x[1] === ds[0][1]) ? t('deskName', { n: ds[0][1] })
+          : ds.map(([a, n]) => `${d.athletes.get(a)?.name ? `${d.athletes.get(a)!.name} ` : ''}${t('deskName', { n })}`).join('、');
         const next = d.queues?.flat().filter(it => it.sides.includes(id)).sort((a, b) => a.start - b.start)[0];
         return (
           <div key={id} className="pcard">
@@ -97,6 +104,7 @@ function Find({ t, d, fc }: { t: T; d: DayData; fc: Forecast | null }) {
               <span className="grow">
                 {name ? <><b>{name}</b> <span className="small muted">{clubText(e, d.athletes)}</span></> : <b>{clubText(e, d.athletes)}</b>}
                 <span className="small muted block">{cat?.name}</span>
+                {deskText && <span className="small block pdesk">{t('viewDesk', { desk: deskText })}</span>}
               </span>
               {next && <span className="pbadge"><b>{boutNo(next.bout)}</b> {aheadText(t, next, d.now)}</span>}
             </button>

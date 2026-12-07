@@ -1,10 +1,11 @@
 // Reception, as the reception desk's device and HQ show it: everyone competing on the day, by club, with
 // a button for who has come and, where the tournament weighs, their weight against their category.
 // HQ adds what only HQ decides (withdrawing who never came, moving or letting a weight stand) through
-// `extra`.
+// `extra`. Where reception is split over desks, a desk's device shows its own competitors; a search
+// still finds everyone, marked with their own desk.
 import { useMemo, useState, type ReactNode } from 'react';
 import {
-  clock, receptionCounts, receptionRows,
+  clock, desksOfRows, receptionCounts, receptionRows,
   type Action, type Category, type Day, type ReceptionRow, type State,
 } from '@court-flow/shared';
 import type { T } from './i18n.ts';
@@ -40,8 +41,10 @@ export function weighText(t: T, r: ReceptionRow): string {
   return t('recOk');
 }
 
-export function ReceptionBoard({ t, s, day, send, extra }: {
+export function ReceptionBoard({ t, s, day, desk = 0, send, extra }: {
   t: T; s: State; day: Day;
+  /** The desk whose competitors are listed; 0 for everyone. */
+  desk?: number;
   /** Sends one change; true when it was recorded (a refusal is shown by the caller). */
   send: (a: Action) => Promise<boolean>;
   /** What HQ adds under a row; `filter` is the list shown ("missing" while looking for who never came). */
@@ -49,7 +52,11 @@ export function ReceptionBoard({ t, s, day, send, extra }: {
 }) {
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const rows = useMemo(() => receptionRows(s, day.id), [s, day.id]);
+  const all = useMemo(() => receptionRows(s, day.id), [s, day.id]);
+  const plan = s.desks[day.id] ?? null;
+  const desks = useMemo(() => (plan ? desksOfRows(s, day.id, all) : null), [s, day.id, all, plan]);
+  const mine = desk > 0 && desks ? desk : 0;
+  const rows = useMemo(() => (mine ? all.filter(r => desks!.get(r.athlete.id) === mine) : all), [all, desks, mine]);
   const counts = receptionCounts(rows);
   const weighing = s.settings.weighIn && counts.toWeigh > 0;
   const clubs = useMemo(() => {
@@ -69,7 +76,8 @@ export function ReceptionBoard({ t, s, day, send, extra }: {
     && (filter === 'all' || (filter === 'missing' ? !r.checkin : filter === 'here' ? !!r.checkin
       : filter === 'todo' ? r.weigh === 'todo' : r.weigh === 'over' || r.weigh === 'under'));
   const groups: { club: string; rows: ReceptionRow[] }[] = [];
-  for (const r of rows.filter(keep)) {
+  // A search looks through every desk, so someone at the wrong one is still found.
+  for (const r of (fq ? all : rows).filter(keep)) {
     const last = groups[groups.length - 1];
     if (last && last.club === r.athlete.club) last.rows.push(r); else groups.push({ club: r.athlete.club, rows: [r] });
   }
@@ -102,7 +110,7 @@ export function ReceptionBoard({ t, s, day, send, extra }: {
       </div>
       {!groups.length && <p className="muted">{rows.length ? t('recNone') : t('recNobody')}</p>}
       {groups.map(g => {
-        const c = clubs.get(g.club)!;
+        const c = clubs.get(g.club) ?? { here: g.rows.filter(r => r.checkin).length, total: g.rows.length };
         return (
           <section key={g.club} className="recclub">
             <div className="row recclubhead">
@@ -117,6 +125,9 @@ export function ReceptionBoard({ t, s, day, send, extra }: {
                   <div className="row nowrap">
                     <div className="grow">
                       <b>{r.athlete.name}</b>{r.athlete.kana && <span className="muted small"> {r.athlete.kana}</span>}
+                      {desks && (!mine || desks.get(r.athlete.id) !== mine) && (
+                        <span className={`tag desktag${mine ? ' warn' : ''}`}>{mine ? t('deskOther', { desk: t('deskName', { n: desks.get(r.athlete.id) ?? 1 }) }) : t('deskName', { n: desks.get(r.athlete.id) ?? 1 })}</span>
+                      )}
                       <div className="small muted">{r.cats.map(x => x.name).join('・') || t('recNoCat')}</div>
                     </div>
                     {r.checkin ? (

@@ -18,6 +18,7 @@ import { categoryBouts, checkArrival, checkResult, checkScore, hasResults, type 
 import { checkCheckin, type CheckIn } from './reception.ts';
 import { checkAwarded } from './awards.ts';
 import { checkRoster, tidyDuty, type Duty } from './roster.ts';
+import { checkDesks, type DeskPlan } from './desks.ts';
 import { checkIncident, tidyIncident, type Incident } from './incidents.ts';
 import { checkChecked, checkChecklist, type CheckItem } from './checklist.ts';
 import { addCall, checkCall, checkCallState, checkNotice, type CallState, type HelpCall, type Notice } from './messages.ts';
@@ -128,7 +129,9 @@ export type Action =
   | { t: 'incident'; incident: Incident }
   | { t: 'incidentRemoved'; id: string }
   /** Who does what on the day, as a whole. */
-  | { t: 'roster'; duties: Duty[] };
+  | { t: 'roster'; duties: Duty[] }
+  /** A day's reception split over desks (null: one desk). */
+  | { t: 'desks'; dayId: string; plan: DeskPlan | null };
 
 export interface State {
   settings: Settings;
@@ -168,10 +171,12 @@ export interface State {
   incidents: Incident[];
   /** Who does what on the day. */
   roster: Duty[];
+  /** Day id -> how its reception is split over desks (none: one desk). */
+  desks: Record<string, DeskPlan>;
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {}, awarded: {}, calls: [], notices: [], checklist: null, incidents: [], roster: [] };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {}, awarded: {}, calls: [], notices: [], checklist: null, incidents: [], roster: [], desks: {} };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -356,6 +361,10 @@ export function check(s: State, a: Action): Refusal | null {
       const why = checkRoster(s, a.duties);
       return why ? invalid([why]) : null;
     }
+    case 'desks': {
+      const why = checkDesks(s, a.dayId, a.plan);
+      return why === 'day' ? { code: 'notFound' } : why ? invalid([why]) : null;
+    }
     case 'checked': {
       const why = checkChecked(s, a.id, a.done);
       return why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
@@ -515,6 +524,10 @@ function tidy(s: State): State {
   if (out.roster.some(d => d.dayId && !dayIds.has(d.dayId))) {
     out = { ...out, roster: out.roster.map(d => (d.dayId && !dayIds.has(d.dayId) ? { ...d, dayId: '' } : d)) };
   }
+  // A removed day takes its reception desks.
+  if (Object.keys(out.desks).some(id => !dayIds.has(id))) {
+    out = { ...out, desks: Object.fromEntries(Object.entries(out.desks).filter(([id]) => dayIds.has(id))) };
+  }
   // A publication is a snapshot and keeps categories that have since gone; only a removed day takes it.
   if (Object.keys(out.published).some(id => !dayIds.has(id))) {
     out = { ...out, published: Object.fromEntries(Object.entries(out.published).filter(([id]) => dayIds.has(id))) };
@@ -598,6 +611,11 @@ function applyRaw(s: State, a: Action): State {
       return { ...s, incidents: s.incidents.filter(x => x.id !== a.id) };
     case 'roster':
       return { ...s, roster: a.duties.map(tidyDuty) };
+    case 'desks': {
+      const desks = { ...s.desks };
+      if (a.plan) desks[a.dayId] = { by: a.plan.by, count: a.plan.count, of: { ...a.plan.of } }; else delete desks[a.dayId];
+      return { ...s, desks };
+    }
     case 'checked':
       return { ...s, checklist: s.checklist!.map(x => (x.id === a.id ? { ...x, done: a.done } : x)) };
     case 'awarded': {

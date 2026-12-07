@@ -29,11 +29,15 @@ const roleFromUrl = (): Role | null => {
   const c = Number(params.get('court'));
   return Number.isInteger(c) && c >= 1 && c <= 20 ? { court: c - 1 } : null;
 };
+/** The reception desk this device works at (0: all of reception). */
+const deskFromUrl = () => { const n = Number(params.get('desk')); return Number.isInteger(n) && n >= 1 && n <= 10 ? n : 0; };
 /** Keeps the role in the address, so a reload (or a bookmark) opens the same page. */
-const saveRole = (r: Role | null) => {
+const saveRole = (r: Role | null, desk = 0) => {
   const q = new URLSearchParams(location.search);
   q.delete('court');
   q.delete('view');
+  q.delete('desk');
+  if (r === 'reception' && desk) q.set('desk', String(desk));
   if (r === 'waiting' || r === 'reception' || r === 'awards') q.set('view', r);
   else if (r) q.set('court', String(r.court + 1));
   history.replaceState(null, '', `${location.pathname}?${q}`);
@@ -44,15 +48,17 @@ export function Staff() {
   const { t, lang, setLang } = useLang();
   const tour = useStaffTournament(KEY);
   const [role, setRoleState] = useState<Role | null>(roleFromUrl);
+  const [desk, setDeskState] = useState(deskFromUrl);
   const [dayId, setDayId] = useState<string | null>(null);
-  const setRole = (r: Role | null) => { saveRole(r); setRoleState(r); };
+  const setRole = (r: Role | null, d = 0) => { saveRole(r, d); setRoleState(r); setDeskState(d); };
   const now = useClock(15000);
   const r = tour.reply;
   const s = r?.state;
   const day = s ? s.days.find(d => d.id === dayId) ?? runningDay(s) : null;
 
   const recTitle = s?.settings.weighIn && s.settings.events !== 'P' ? t('staffReceptionWeigh') : t('staffReception');
-  const title = role === 'waiting' ? t('staffWaiting') : role === 'reception' ? recTitle : role === 'awards' ? t('staffAwards') : role ? t('schCourt', { n: role.court + 1 }) : t('staffTitle');
+  const desks = s && day ? s.desks[day.id]?.count ?? 0 : 0;
+  const title = role === 'waiting' ? t('staffWaiting') : role === 'reception' ? (desk && desk <= desks ? t('deskName', { n: desk }) : recTitle) : role === 'awards' ? t('staffAwards') : role ? t('schCourt', { n: role.court + 1 }) : t('staffTitle');
   return (
     <div className="staff">
       <header className="topbar">
@@ -82,12 +88,13 @@ export function Staff() {
               <div className="rolegrid">
                 {Array.from({ length: day.courts }, (_, c) => <button key={c} className="btn big" onClick={() => setRole({ court: c })}>{t('schCourt', { n: c + 1 })}</button>)}
                 <button className="btn big" onClick={() => setRole('waiting')}>{t('staffWaiting')}</button>
-                <button className="btn big" onClick={() => setRole('reception')}>{recTitle}</button>
+                {desks ? Array.from({ length: desks }, (_, i) => <button key={`r${i}`} className="btn big" onClick={() => setRole('reception', i + 1)}>{t('deskName', { n: i + 1 })}</button>)
+                  : <button className="btn big" onClick={() => setRole('reception')}>{recTitle}</button>}
                 <button className="btn big" onClick={() => setRole('awards')}>{t('staffAwards')}</button>
               </div>
             </div>
           ) : (
-            <DayView t={t} s={s} day={day} now={now} role={role} act={tour.act} />
+            <DayView t={t} s={s} day={day} now={now} role={role} desk={desk} act={tour.act} />
           )}
         </main>
       )}
@@ -95,8 +102,8 @@ export function Staff() {
   );
 }
 
-function DayView({ t, s, day, now, role, act }: {
-  t: T; s: State; day: Day; now: number; role: Role; act: (a: Action, prev?: number | null) => Promise<void>;
+function DayView({ t, s, day, now, role, desk, act }: {
+  t: T; s: State; day: Day; now: number; role: Role; desk: number; act: (a: Action, prev?: number | null) => Promise<void>;
 }) {
   const live = dayUnderWay(s, day);
   const tt = useMemo(() => dayTimetable(s, day.id, live ? now : undefined), [s, day.id, live, now]);
@@ -133,14 +140,17 @@ function DayView({ t, s, day, now, role, act }: {
     </>
   );
 
-  // Reception works before there is a timetable.
+  // Reception works before there is a timetable. A desk that is no longer there shows everyone.
+  const myDesk = desk && desk <= (s.desks[day.id]?.count ?? 0) ? desk : 0;
   if (role === 'reception') {
     return (
       <>
         {top}
         {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
         <p className="help">{t(set.weighIn && set.events !== 'P' ? 'recHelpWeigh' : 'recHelp')}</p>
-        <ReceptionBoard t={t} s={s} day={day} send={a => send(a)} />
+        {myDesk > 0 && <p className="help"><b>{t('deskHelpStaff', { desk: t('deskName', { n: myDesk }) })}</b></p>}
+        {desk > 0 && !myDesk && <div className="msg info">{t(s.desks[day.id] ? 'deskGone' : 'deskNoneToday', { n: desk })}</div>}
+        <ReceptionBoard t={t} s={s} day={day} desk={myDesk} send={a => send(a)} />
       </>
     );
   }
