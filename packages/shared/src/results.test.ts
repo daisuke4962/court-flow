@@ -141,6 +141,21 @@ test('poomsae by score: scores checked, highest first, ties share a place', () =
   assert.ok(check(s, { t: 'drawLocked', categoryId: 'c', locked: false }));
 });
 
+test('poomsae by score: a tie place from Poomsae Scoring separates the same score', () => {
+  let { s, ids } = cat(4, 'score');
+  assert.ok(check(s, { t: 'score', categoryId: 'c', entryId: ids[0], score: 7.85, at: 0, tb: 0 }));
+  assert.ok(check(s, { t: 'score', categoryId: 'c', entryId: ids[0], score: 7.85, at: 0, tb: 1.5 }));
+  s = ok(s, { t: 'score', categoryId: 'c', entryId: ids[0], score: 7.85, at: 0, tb: 3 });
+  s = ok(s, { t: 'score', categoryId: 'c', entryId: ids[1], score: 8.12, at: 0 });
+  s = ok(s, { t: 'score', categoryId: 'c', entryId: ids[2], score: 7.85, at: 0, tb: 2 });
+  s = ok(s, { t: 'score', categoryId: 'c', entryId: ids[3], score: 7.85, at: 0, tb: 2 });
+  assert.deepEqual(placings(s, 'c').map(p => [p.entryId, p.place]), [[ids[1], 1], [ids[2], 2], [ids[3], 2], [ids[0], 4]]);
+  // A score typed in by hand without a tie place stays level with every other of the same score.
+  s = ok(s, { t: 'score', categoryId: 'c', entryId: ids[3], score: 7.85, at: 0 });
+  assert.equal(s.scores.c[ids[3]].tb, undefined);
+  assert.deepEqual(placings(s, 'c').map(p => [p.entryId, p.place]), [[ids[1], 1], [ids[3], 2], [ids[2], 2], [ids[0], 3]]);
+});
+
 test('a category is over once every bout has a result, or every performer a score', () => {
   let { s } = cat(5, 'bracket');
   assert.equal(categoryDone(s, 'c'), false);

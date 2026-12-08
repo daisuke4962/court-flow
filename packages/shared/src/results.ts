@@ -27,7 +27,15 @@ export interface BoutResult {
   at: number;
 }
 
-export interface PoomsaeScore { score: number; at: number }
+/**
+ * A poomsae score. `tb` breaks a tie on the score: it comes from Poomsae Scoring, which settles level
+ * scores by the WT tie-breaks (and a re-performance) and sends its own place for them. Lower is better.
+ */
+export interface PoomsaeScore { score: number; at: number; tb?: number }
+
+/** Whether score `a` places above score `b`: higher score, or the same score with a better tie place. */
+export const scoreAbove = (a: PoomsaeScore, b: PoomsaeScore) =>
+  a.score > b.score || (a.score === b.score && a.tb !== undefined && b.tb !== undefined && a.tb < b.tb);
 
 export const MAX_SCORE_TEXT = 20;
 
@@ -86,8 +94,8 @@ export function placings(s: State, catId: string): Place[] {
   if (c.format === 'score') {
     const sc = s.scores[catId] ?? {};
     const ids = Object.keys(sc).filter(id => s.assigned[id] === catId);
-    ids.sort((a, b) => sc[b].score - sc[a].score);
-    return ids.map(id => ({ entryId: id, place: 1 + ids.filter(o => sc[o].score > sc[id].score).length }));
+    ids.sort((a, b) => sc[b].score - sc[a].score || (sc[a].tb ?? 0) - (sc[b].tb ?? 0));
+    return ids.map(id => ({ entryId: id, place: 1 + ids.filter(o => scoreAbove(sc[o], sc[id])).length }));
   }
   const cb = categoryBouts(s, catId);
   if (!cb) return [];
@@ -188,7 +196,7 @@ export function checkArrival(s: State, catId: string, key: string, entryId: stri
 }
 
 /** Why a poomsae score cannot be recorded, or null. Scores up to 100 with at most 3 decimals. */
-export function checkScore(s: State, catId: string, entryId: string, score: number | null, at: number): string | null {
+export function checkScore(s: State, catId: string, entryId: string, score: number | null, at: number, tb?: number): string | null {
   const c = s.categories.find(x => x.id === catId);
   if (!c) return 'category';
   if (c.format !== 'score') return 'format';
@@ -198,5 +206,6 @@ export function checkScore(s: State, catId: string, entryId: string, score: numb
   if (score === null) return s.scores[catId]?.[entryId] ? null : 'notFound';
   if (typeof score !== 'number' || !Number.isFinite(score) || score < 0 || score > 100 || Math.abs(score * 1000 - Math.round(score * 1000)) > 1e-6) return 'score';
   if (!Number.isFinite(at) || at < 0 || at >= 7 * 86400) return 'at';
+  if (tb !== undefined && (!Number.isInteger(tb) || tb < 1 || tb > 1000)) return 'score';
   return null;
 }

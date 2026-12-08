@@ -102,8 +102,8 @@ export type Action =
   | { t: 'resultRemoved'; categoryId: string; bout: string }
   /** A competitor has come to the waiting area for a bout (here), or that is taken back. `at` as in BoutResult. */
   | { t: 'arrived'; categoryId: string; bout: string; entryId: string; here: boolean; at: number }
-  /** A poomsae score in a category ranked by score; null takes it away. `at` as in BoutResult. */
-  | { t: 'score'; categoryId: string; entryId: string; score: number | null; at: number }
+  /** A poomsae score in a category ranked by score; null takes it away. `at` as in BoutResult; `tb` as in PoomsaeScore. */
+  | { t: 'score'; categoryId: string; entryId: string; score: number | null; at: number; tb?: number }
   /** Where and how the certificates are printed. */
   | { t: 'certificate'; layout: CertLayout }
   /**
@@ -330,7 +330,7 @@ export function check(s: State, a: Action): Refusal | null {
       return why === 'category' || why === 'bout' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
     }
     case 'score': {
-      const why = checkScore(s, a.categoryId, a.entryId, a.score, a.at);
+      const why = checkScore(s, a.categoryId, a.entryId, a.score, a.at, a.tb);
       return why === 'category' || why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
     }
     case 'call': {
@@ -638,7 +638,7 @@ function applyRaw(s: State, a: Action): State {
     }
     case 'score': {
       const r = { ...s.scores[a.categoryId] };
-      if (a.score === null) delete r[a.entryId]; else r[a.entryId] = { score: a.score, at: a.at };
+      if (a.score === null) delete r[a.entryId]; else r[a.entryId] = { score: a.score, at: a.at, ...(a.tb !== undefined ? { tb: a.tb } : {}) };
       const scores = { ...s.scores, [a.categoryId]: r };
       if (!Object.keys(r).length) delete scores[a.categoryId];
       return { ...s, scores };
