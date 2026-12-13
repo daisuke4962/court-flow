@@ -60,7 +60,8 @@ export class Store {
       const d = new Date(t);
       const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
       const file = join(this.dir, `tournament-${stamp}.jsonl`);
-      if (!existsSync(file)) return { file, d };
+      // Never give a new record an old record's device registry (e.g. after trashing practice).
+      if (!existsSync(file) && !existsSync(join(this.root, basename(file) + '.staff.json'))) return { file, d };
     }
   }
 
@@ -88,6 +89,7 @@ export class Store {
       if (readFileSync(file).equals(bytes)) return { file: name, renamed: false, same: true };
       file = '';
     }
+    if (file && existsSync(join(this.root, basename(file) + '.staff.json'))) file = '';
     const renamed = !file;
     if (!file) file = this.freeName().file;
     const fd = openSync(file + '.tmp', 'w');

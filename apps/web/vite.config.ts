@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 
 // The organiser's page is /host/, staff devices' /staff/, and the view-only pages (monitors, phones) /view/.
-// In dev, API and WebSocket calls are proxied to the Node server on 8790.
+// Keep Vite on loopback: its proxy connects to the Node server as HQ. LAN devices use port 8790.
 export default defineConfig({
   plugins: [react()],
   build: {

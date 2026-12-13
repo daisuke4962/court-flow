@@ -2,7 +2,7 @@
 // Every change names the rev it was made from; if someone else changed the tournament first, the
 // server refuses it as stale and sends the current state, which the page then shows.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, BackupDrive, BackupReply, CategoriesReply, ImportRecordReply, DevicesReply, ErrorReply, FilesReply, LearnedReply, PublicReply, Push, Refusal, SheetsReply, StaffReply, StateReply, TimingReply, TunnelReply } from '@court-flow/shared';
+import type { Action, BackupDrive, BackupReply, CategoriesReply, ImportRecordReply, DeviceChange, DevicesReply, ErrorReply, FilesReply, LearnedReply, PublicReply, Push, Refusal, SheetsReply, StaffReply, StateReply, TimingReply, TunnelReply } from '@court-flow/shared';
 import { setServerNow } from './clock.ts';
 
 export class ApiError extends Error {
@@ -20,12 +20,13 @@ export function failText(e: unknown, t: (k: 'stale' | 'diskFailed' | 'hasResults
   return t('saveFailed');
 }
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
+async function call<T>(path: string, body?: unknown, token?: string): Promise<T> {
   let res: globalThis.Response;
   try {
-    res = await fetch(path, body === undefined ? undefined : {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
-    });
+    const headers = new Headers();
+    if (token) headers.set('Authorization', 'Bearer ' + token);
+    if (body !== undefined) headers.set('Content-Type', 'application/json');
+    res = await fetch(path, { headers, method: body === undefined ? 'GET' : 'POST', body: JSON.stringify(body) });
   } catch {
     throw new ApiError({ error: 'disk' }, 0);
   }
@@ -44,7 +45,7 @@ export const api = {
   learned: () => call<LearnedReply>('/api/import/learned'),
   learn: (learned: LearnedReply['learned']) => call<LearnedReply>('/api/import/learned', { learned }),
   devices: () => call<DevicesReply>('/api/devices'),
-  newKey: () => call<DevicesReply>('/api/devices/newKey', {}),
+  changeDevice: (change: DeviceChange) => call<DevicesReply>('/api/devices/newKey', change),
   tunnel: () => call<TunnelReply>('/api/tunnel'),
   setTunnel: (on: boolean) => call<TunnelReply>('/api/tunnel', { on }),
   practice: (day: string, start: number) => call<StateReply>('/api/files/practice', { day, start }),
@@ -92,9 +93,9 @@ export type Connection = 'connecting' | 'online' | 'offline';
 
 /**
  * A reply kept current: fetched at start, fetched again whenever the server says it changed (another
- * window, a restart). `wsQuery` is added to the socket's address (the staff key).
+ * window, a restart). Staff pair over HTTP before opening the socket.
  */
-function useLive<R extends StateReply>(fetchState: () => Promise<R>, wsQuery: string, onFail?: (e: unknown) => void) {
+function useLive<R extends StateReply>(fetchState: () => Promise<R>, credential?: string, onFail?: (e: unknown) => void) {
   const [reply, setReply] = useState<R | null>(null);
   const [conn, setConn] = useState<Connection>('connecting');
   const latest = useRef<R | null>(null);
@@ -105,12 +106,26 @@ function useLive<R extends StateReply>(fetchState: () => Promise<R>, wsQuery: st
   }, [set, fetchState, onFail]);
 
   useEffect(() => {
+    if (credential === '') return;
     let ws: WebSocket | null = null;
     let timer: number | undefined;
     let stopped = false;
-    const open = () => {
+    const open = async () => {
+      if (credential) {
+        try {
+          const initial = await call<R>('/api/staff/pair', {}, credential);
+          if (stopped) return;
+          set(initial);
+        } catch (e) {
+          if (stopped) return;
+          setConn('offline');
+          onFail?.(e);
+          if (!(e instanceof ApiError && e.status === 403)) timer = window.setTimeout(open, 2000);
+          return;
+        }
+      }
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      ws = new WebSocket(`${proto}://${location.host}/ws${wsQuery}`);
+      ws = new WebSocket(`${proto}://${location.host}/ws`, credential ? ['staff', credential] : undefined);
       ws.onopen = () => { setConn('online'); refresh(); };
       ws.onmessage = ev => {
         try {
@@ -119,15 +134,20 @@ function useLive<R extends StateReply>(fetchState: () => Promise<R>, wsQuery: st
           if (m.t === 'changed' && (!cur || cur.rev !== m.rev || cur.file !== m.file)) refresh();
         } catch { /* ignore */ }
       };
-      ws.onclose = () => {
+      ws.onclose = ev => {
+        if (stopped) return;
+        if (ev.code === 4003) {
+          onFail?.(new ApiError({ error: 'forbidden' }, 403));
+          return;
+        }
         setConn('offline');
         if (!stopped) timer = window.setTimeout(open, 2000);
       };
     };
-    refresh();
-    open();
+    if (!credential) refresh();
+    void open();
     return () => { stopped = true; window.clearTimeout(timer); ws?.close(); };
-  }, [refresh, wsQuery]);
+  }, [refresh, credential, set, onFail]);
 
   return { reply, conn, set, refresh, latest };
 }
@@ -136,7 +156,7 @@ const hostState = () => api.state();
 
 /** The tournament for the organiser's pages. `act` sends actions one after another. */
 export function useTournament() {
-  const { reply, conn, set, refresh, latest } = useLive(hostState, '');
+  const { reply, conn, set, refresh, latest } = useLive(hostState);
 
   /** Sends the actions in order. Stops at the first refusal and throws it; the state shown is always the server's. */
   const act = useCallback(async (...actions: Action[]) => {
@@ -155,22 +175,21 @@ export function useTournament() {
 }
 
 /**
- * The tournament for a staff device, with the key from its QR code. `act` sends one change; a result or
+ * The tournament for a staff device, using the credential bound to this browser. `act` sends one change; a result or
  * score names the one it replaces (`prev`, see StaffActRequest). `denied` once the key is not accepted.
  */
 export function useStaffTournament(k: string) {
   const [denied, setDenied] = useState(false);
   const fetchState = useCallback(async () => {
-    const r = await call<StaffReply>(`/api/staff/state?k=${encodeURIComponent(k)}`);
+    const r = await call<StaffReply>('/api/staff/state', undefined, k);
     setServerNow(r.now);
-    setDenied(false);
     return r;
   }, [k]);
   const onFail = useCallback((e: unknown) => { if (e instanceof ApiError && e.status === 403) setDenied(true); }, []);
-  const { reply, conn, set } = useLive(fetchState, `?k=${encodeURIComponent(k)}`, onFail);
+  const { reply, conn, set } = useLive(fetchState, k, onFail);
   const act = useCallback(async (action: Action, prev?: number | null) => {
     try {
-      const r = await call<StaffReply>('/api/staff/act', { k, action, prev });
+      const r = await call<StaffReply>('/api/staff/act', { action, prev }, k);
       setServerNow(r.now);
       set(r);
     } catch (e) {

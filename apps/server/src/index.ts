@@ -7,13 +7,13 @@ import express, { type Request, type Response } from 'express';
 import { createServer } from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { StaffAccess, deviceId, permitted } from './staff.ts';
 import QRCode from 'qrcode';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   apply, carriedTimes, check, FIELDS, freshChecklist, initialState, publicState, refereeFeed, replay, STAFF_ACTIONS, staffState,
-  type Action, type ActRequest, type DevicesReply, type PublicReply, type StaffActRequest, type StaffReply, type TunnelReply, type CategoriesReply, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
+  type Action, type ActRequest, type DeviceChange, type DevicesReply, type StaffRole, type PublicReply, type StaffActRequest, type StaffReply, type TunnelReply, type CategoriesReply, type ErrorCode, type ErrorReply, type Field, type FilesReply, type LearnedReply, type Push,
   type SheetsReply, type State, type StateReply, type TimingReply, type ImportRecordReply, type RefFeedReply,
 } from '@court-flow/shared';
 import { Store, lastName, readOther } from './store.ts';
@@ -78,9 +78,28 @@ const reply = (): StateReply => ({
 // ---------- pages that are open ----------
 
 const sockets = new Set<WebSocket>();
-/** Sockets of staff devices, closed when the key is changed. */
-const staffSockets = new Set<WebSocket>();
+const staffSockets = new Map<WebSocket, string>();
+let current: { file: string; access: StaffAccess } | undefined;
+function access() {
+  if (current?.file !== store.name) current = { file: store.name, access: new StaffAccess(DATA_DIR, store.name) };
+  current.access.sync(state);
+  return current.access;
+}
+function disconnectRevoked() {
+  let active: StaffAccess | undefined;
+  if (current?.file !== store.name) current = undefined;
+  else {
+    try { active = access(); }
+    catch (e) { console.error('staff credentials unavailable', e); }
+  }
+  for (const [ws, id] of staffSockets) if (!active?.has(id)) {
+    sockets.delete(ws);
+    staffSockets.delete(ws);
+    ws.close(4003, 'Access changed');
+  }
+}
 function broadcast() {
+  disconnectRevoked();
   const msg = JSON.stringify({ t: 'changed', rev, file: store.name } satisfies Push);
   for (const ws of sockets) if (ws.readyState === WebSocket.OPEN) ws.send(msg);
 }
@@ -93,25 +112,13 @@ app.use(express.json({ limit: '10mb' }));
 
 // ---------- staff devices ----------
 
-// Staff devices reach the server over the venue's network with a key, given to them in the QR code. It is
-// kept beside the records so printed codes keep working after a restart; making a new one shuts out
-// every device that had the old one.
-const KEY_FILE = join(DATA_DIR, 'staff-key.txt');
-const newKey = () => randomBytes(12).toString('base64url');
-let staffKey = (() => {
-  try { const k = readFileSync(KEY_FILE, 'utf8').trim(); if (/^[\w-]{16,}$/.test(k)) return k; } catch { /* none yet */ }
-  const k = newKey();
-  try { writeFileSync(KEY_FILE, k); } catch (e) { console.error('staff key: could not save', e); }
-  return k;
-})();
-const keyOk = (k: unknown) => typeof k === 'string' && k.length === staffKey.length && k === staffKey;
-
 // The organiser's pages answer only on this PC. From the venue's network: the staff page and its API,
 // and the view-only pages. From outside the venue (the link arrives from cloudflared on this PC, so it
 // looks local; Cloudflare's headers tell it apart): the view-only pages alone.
 const STAFF_PATHS = /^\/(staff(\/|$)|api\/staff\/)/;
 const PUBLIC_PATHS = /^\/(view(\/|$)|assets\/|api\/public\/|favicon)/;
 app.use((req, res, next) => {
+  if (/^\/api\/(staff|devices)(\/|$)/.test(req.path)) res.setHeader('Cache-Control', 'no-store');
   const outside = viaTunnel(req.headers);
   const local = !outside && isLoopback(req.socket.remoteAddress);
   if (!local && req.path === '/') return res.redirect('/view/');
@@ -151,11 +158,30 @@ app.post('/api/act', (req: Request, res: Response) => {
   broadcast();
 });
 
-const staffReply = (): StaffReply => ({ ...reply(), state: staffState(state), now: secondsNow() });
-
+interface Session { role: StaffRole; device: string }
+function session(req: Request, res: Response, pair = false): Session | undefined {
+  try {
+    const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
+    const slot = access().authenticate(token, pair);
+    if (slot) return { role: slot.role, device: deviceId(slot) };
+    fail(res, 403, 'forbidden');
+  } catch (e) {
+    console.error('staff access:', e);
+    fail(res, 500, 'disk');
+  }
+}
+function staffReply(who: Session): StaffReply {
+  const filtered = staffState(state);
+  filtered.calls = filtered.calls.filter(c => c.id.startsWith(who.device + '.'));
+  return { ...reply(), ...who, state: filtered, now: secondsNow() };
+}
+app.post('/api/staff/pair', (req, res) => {
+  const who = session(req, res, true);
+  if (who) res.json(staffReply(who));
+});
 app.get('/api/staff/state', (req, res) => {
-  if (!keyOk(req.query.k)) return fail(res, 403, 'forbidden');
-  res.json(staffReply());
+  const who = session(req, res);
+  if (who) res.json(staffReply(who));
 });
 
 /** When the result or score an action replaces was recorded (null: none). */
@@ -166,21 +192,23 @@ function prevAt(a: Action): number | null {
 }
 
 app.post('/api/staff/act', (req, res) => {
+  const who = session(req, res);
+  if (!who) return;
   const body = req.body as Partial<StaffActRequest>;
-  if (!keyOk(body?.k)) return fail(res, 403, 'forbidden');
-  const a = body.action;
-  if (!a || typeof a !== 'object' || !(STAFF_ACTIONS as readonly string[]).includes(a.t)) return fail(res, 400, 'badRequest');
-  // Marking who has come (at the waiting area or at reception) and which awards are given is every
-  // device's job, as is calling HQ; results may be HQ's alone.
-  const marking = a.t === 'arrived' || a.t === 'checkin' || a.t === 'awarded' || a.t === 'call' || a.t === 'callState';
-  // A device may close its own call; answering one is HQ's.
-  if (a.t === 'callState' && a.state !== 'done') return fail(res, 403, 'hqOnly', { reply: staffReply() });
-  // Letting a weight outside its category stand is HQ's decision.
-  if (a.t === 'checkin' && a.allow !== undefined) return fail(res, 403, 'hqOnly', { reply: staffReply() });
-  if (!marking && state.settings.resultEntry === 'hq') return fail(res, 403, 'hqOnly', { reply: staffReply() });
-  if (!marking && body.prev !== undefined && body.prev !== prevAt(a)) return fail(res, 409, 'stale', { reply: staffReply() });
+  const a = body?.action;
+  if (!a || !(STAFF_ACTIONS as readonly string[]).includes(a.t)) return fail(res, 400, 'badRequest');
+  const result = a.t === 'result' || a.t === 'resultRemoved' || a.t === 'score';
+  if ((result && state.settings.resultEntry === 'hq') || (a.t === 'callState' && a.state !== 'done')
+    || (a.t === 'checkin' && a.allow !== undefined)) return fail(res, 403, 'hqOnly', { reply: staffReply(who) });
+  if (!permitted(state, who.role, who.device, a)) return fail(res, 403, 'wrongRole', { reply: staffReply(who) });
+  if (result && body.prev !== undefined && body.prev !== prevAt(a)) return fail(res, 409, 'stale', { reply: staffReply(who) });
+  // Only a non-secret device label is recorded. HQ can answer any call, staff can close their own.
+  if (a.t === 'call') {
+    if (typeof a.call.id !== 'string' || !a.call.id) return fail(res, 400, 'badRequest');
+    a.call.id = who.device + '.' + a.call.id;
+  }
   if (!commit(res, a)) return;
-  res.json(staffReply());
+  res.json(staffReply(who));
   broadcast();
 });
 
@@ -242,20 +270,23 @@ const shutdown = () => tunnel.stop();
 process.on('exit', shutdown);
 for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { shutdown(); process.exit(0); });
 
-async function devices(): Promise<DevicesReply> {
-  return { key: staffKey, port: PORT, addresses: lanCandidates(await detectPrimaryIPv4()) };
-}
-app.get('/api/devices', async (_req, res) => { res.json(await devices()); });
-app.post('/api/devices/newKey', async (_req, res) => {
-  const k = newKey();
-  try { writeFileSync(KEY_FILE, k); } catch (e) {
-    console.error('staff key: could not save', e);
-    return fail(res, 500, 'disk');
+async function devices(res: Response, change?: DeviceChange) {
+  try {
+    if (change) {
+      if (change.file !== store.name || !access().change(change)) return fail(res, 409, 'stale');
+      disconnectRevoked();
+    }
+    const addresses = lanCandidates(await detectPrimaryIPv4());
+    const address = server.address();
+    const port = address && typeof address === 'object' ? address.port : PORT;
+    res.json({ file: store.name, devices: access().devices(), port, addresses } satisfies DevicesReply);
+  } catch (e) {
+    console.error('staff devices:', e);
+    fail(res, 500, 'disk');
   }
-  staffKey = k;
-  for (const ws of staffSockets) ws.close();
-  res.json(await devices());
-});
+}
+app.get('/api/devices', (_req, res) => devices(res));
+app.post('/api/devices/newKey', (req, res) => devices(res, req.body ?? {}));
 app.get('/api/devices/qr', async (req, res) => {
   const text = String(req.query.text ?? '');
   if (!text || text.length > 500) return fail(res, 400, 'badRequest');
@@ -455,11 +486,16 @@ const wss = new WebSocketServer({ server, path: '/ws' });
 wss.on('connection', (ws, req) => {
   const outside = viaTunnel(req.headers);
   const local = !outside && isLoopback(req.socket.remoteAddress);
-  const k = new URL(req.url ?? '/', 'http://x').searchParams.get('k');
-  if (outside || (!local && !keyOk(k))) { ws.close(); return; }
-  const staff = k !== null;
+  const protocols = req.headers['sec-websocket-protocol']?.split(/,\s*/);
+  if (outside || req.url !== '/ws') { ws.close(4003); return; }
+  if (!local || protocols) {
+    try {
+      const slot = protocols?.[0] === 'staff' && protocols.length === 2 ? access().authenticate(protocols[1]) : undefined;
+      if (!slot) { ws.close(4003); return; }
+      staffSockets.set(ws, slot.invite);
+    } catch { ws.close(1011); return; }
+  }
   sockets.add(ws);
-  if (staff) staffSockets.add(ws);
   const drop = () => { sockets.delete(ws); staffSockets.delete(ws); };
   ws.on('close', drop);
   ws.on('error', drop);
@@ -476,5 +512,6 @@ server.on('error', onServerError);
 wss.on('error', onServerError);
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Court Flow ${APP_VERSION} on http://localhost:${PORT}/  data: ${DATA_DIR}`);
+  const address = server.address();
+  console.log(`Court Flow ${APP_VERSION} on http://localhost:${address && typeof address === 'object' ? address.port : PORT}/  data: ${DATA_DIR}`);
 });

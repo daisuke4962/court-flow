@@ -5,7 +5,7 @@ import { deskItems, onDuty, receptionRows, type State } from '@court-flow/shared
 import type { Key, T } from '../src/i18n.ts';
 import { hoursText } from './Roster.tsx';
 
-export interface CardRole { kind: 'court' | 'waiting' | 'reception' | 'awards' | 'hq'; court?: number; url?: string; desk?: number }
+export interface CardRole { kind: 'court' | 'waiting' | 'reception' | 'awards' | 'hq'; court?: number; url?: string; device?: string; desk?: number }
 
 const STEPS: Record<CardRole['kind'], Key[]> = {
   court: ['cardCourt1', 'cardCourt2', 'cardCourt3', 'cardCourt4'],
@@ -45,7 +45,7 @@ function Card({ t, s, role, note }: { t: T; s: State; role: CardRole; note: stri
       <header className="cardhead">
         <div className="grow">
           <div className="tourn">{s.settings.name || t('untitled')}</div>
-          <h1>{title}</h1>
+          <h1>{title}{role.device && <small> · #{role.device.slice(0, 6)}</small>}</h1>
           {role.url ? <p className="small">{t('cardScan')}</p> : <p className="small">{t('cardHqWhere')}</p>}
         </div>
         {role.url && <img className="cardqr" src={`/api/devices/qr?text=${encodeURIComponent(role.url)}`} alt="" />}

@@ -86,8 +86,9 @@ export function ReceptionBoard({ t, s, day, desk = 0, send, extra }: {
   const undo = (r: ReceptionRow) => {
     if (confirm(t('recUndoConfirm', { name: r.athlete.name }))) void send({ t: 'checkin', dayId: day.id, athleteId: r.athlete.id, here: false, at: nowSec() });
   };
+  const editable = (r: ReceptionRow) => !mine || desks?.get(r.athlete.id) === mine;
   const allIn = async (club: string, rs: ReceptionRow[]) => {
-    const todo = rs.filter(r => !r.checkin);
+    const todo = rs.filter(r => editable(r) && !r.checkin);
     if (!todo.length || !confirm(t('recClubAllConfirm', { club: club || t('recNoClub'), n: todo.length }))) return;
     for (const r of todo) if (!(await arrive(r))) break;
   };
@@ -116,7 +117,7 @@ export function ReceptionBoard({ t, s, day, desk = 0, send, extra }: {
             <div className="row recclubhead">
               <b className="grow">{g.club || t('recNoClub')}</b>
               <span className="small muted">{c.here} / {c.total}</span>
-              {g.rows.some(r => !r.checkin) && <button className="btn sm" onClick={() => allIn(g.club, g.rows)}>{t('recClubAll')}</button>}
+              {g.rows.some(r => editable(r) && !r.checkin) && <button className="btn sm" onClick={() => allIn(g.club, g.rows)}>{t('recClubAll')}</button>}
             </div>
             {g.rows.map(r => {
               const off = r.weigh === 'over' || r.weigh === 'under';
@@ -130,14 +131,14 @@ export function ReceptionBoard({ t, s, day, desk = 0, send, extra }: {
                       )}
                       <div className="small muted">{r.cats.map(x => x.name).join('・') || t('recNoCat')}</div>
                     </div>
-                    {r.checkin ? (
+                    {editable(r) && (r.checkin ? (
                       <>
                         <span className="ok-text small recok">✓ {t('recArrived', { t: clock(r.checkin.at) })}</span>
                         <button className="btn sm ghost" onClick={() => undo(r)}>{t('recUndo')}</button>
                       </>
-                    ) : <button className="btn primary" onClick={() => void arrive(r)}>{t('recArrive')}</button>}
+                    ) : <button className="btn primary" onClick={() => void arrive(r)}>{t('recArrive')}</button>)}
                   </div>
-                  {r.weigh !== 'none' && <WeighLine key={`${r.checkin?.kg}`} t={t} r={r} send={kg => send({ t: 'checkin', dayId: day.id, athleteId: r.athlete.id, here: true, at: nowSec(), kg })} />}
+                  {editable(r) && r.weigh !== 'none' && <WeighLine key={`${r.checkin?.kg}`} t={t} r={r} send={kg => send({ t: 'checkin', dayId: day.id, athleteId: r.athlete.id, here: true, at: nowSec(), kg })} />}
                   {extra?.(r, filter)}
                 </div>
               );

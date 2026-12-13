@@ -1,8 +1,8 @@
 // Devices and screens: the QR codes that open each court's page, the waiting area's and reception's on staff
 // tablets or phones (with the key that lets them in), the code for everyone's phones, the venue
 // monitors, and the link from outside the venue.
-import { useEffect, useState } from 'react';
-import type { Action, DevicesReply, StateReply, TunnelReply } from '@court-flow/shared';
+import { useEffect, useRef, useState } from 'react';
+import type { Action, DeviceChange, DevicesReply, StateReply, TunnelReply } from '@court-flow/shared';
 import type { T } from '../src/i18n.ts';
 import { api } from '../src/api.ts';
 import { printPage } from '../src/print.ts';
@@ -21,7 +21,22 @@ export function DevicesPage({ t, reply, act, onDirty }: { t: T; reply: StateRepl
   const [sheet, setSheet] = useState<'qr' | 'cards' | 'roster'>(() => (location.hash === '#devices-cards' ? 'cards' : location.hash === '#devices-roster' ? 'roster' : 'qr'));
   const [note, setNote] = useState(() => localStorage.getItem(NOTE_KEY) ?? '');
   useEffect(() => { localStorage.setItem(NOTE_KEY, note); }, [note]);
-  useEffect(() => { api.devices().then(setD, () => setFailed(true)); api.tunnel().then(setTunnel, () => {}); }, []);
+  const [busy, setBusy] = useState(false);
+  const request = useRef(0);
+  useEffect(() => { api.tunnel().then(setTunnel, () => {}); }, []);
+  useEffect(() => {
+    if (busy) return;
+    const refresh = async () => {
+      const n = ++request.current;
+      try {
+        const devices = await api.devices();
+        if (n === request.current && devices.file === reply.file) setD(devices);
+      } catch { if (n === request.current) setFailed(true); }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 5000);
+    return () => { request.current++; window.clearInterval(timer); };
+  }, [busy, reply.file]);
   // While the link is starting, ask how it is going.
   useEffect(() => {
     if (tunnel?.state !== 'starting') return;
@@ -38,21 +53,30 @@ export function DevicesPage({ t, reply, act, onDirty }: { t: T; reply: StateRepl
   const desks = Math.max(0, ...s.days.map(x => s.desks[x.id]?.count ?? 0));
   const recTitle = t(s.settings.weighIn && s.settings.events !== 'P' ? 'staffReceptionWeigh' : 'staffReception');
   const host = addr ?? d?.addresses[0]?.address ?? null;
-  const url = (q: string) => (d && host ? `http://${host}:${d.port}/staff/?k=${d.key}${q}` : '');
-  const cards: { title: string; q: string; help: string }[] = [
-    ...Array.from({ length: courts }, (_, c) => ({ title: t('schCourt', { n: c + 1 }), q: `&court=${c + 1}`, help: t('devCourtHelp') })),
-    { title: t('staffWaiting'), q: '&view=waiting', help: t('devWaitingHelp') },
-    ...(desks ? Array.from({ length: desks }, (_, i) => ({ title: t('deskName', { n: i + 1 }), q: `&view=reception&desk=${i + 1}`, help: t('devDeskHelp', { desk: t('deskName', { n: i + 1 }) }) }))
-      : [{ title: recTitle, q: '&view=reception', help: t('devReceptionHelp') }]),
-    { title: t('staffAwards'), q: '&view=awards', help: t('devAwardsHelp') },
-  ];
+  const cards = (d?.devices ?? []).map(({ role, invite, paired, device }) => {
+    const url = host && d ? `http://${host}:${d.port}/staff/#${invite}` : '';
+    const title = role.kind === 'court' ? t('schCourt', { n: role.court + 1 })
+      : role.kind === 'waiting' ? t('staffWaiting') : role.kind === 'awards' ? t('staffAwards')
+      : desks ? t('deskName', { n: role.desk }) : recTitle;
+    const help = role.kind === 'court' ? t('devCourtHelp') : role.kind === 'waiting' ? t('devWaitingHelp')
+      : role.kind === 'awards' ? t('devAwardsHelp') : desks ? t('devDeskHelp', { desk: title }) : t('devReceptionHelp');
+    const card: CardRole = { ...role, url, device, desk: role.kind === 'reception' && desks ? role.desk : undefined };
+    return { title, help, url, invite, paired, device, card };
+  });
   const viewUrl = d && host ? `http://${host}:${d.port}/view/` : '';
   const monitors = [{ title: t('monAll'), q: '?screen=all' }, ...Array.from({ length: courts }, (_, c) => ({ title: t('monCourt', { n: c + 1 }), q: `?screen=court&court=${c + 1}` }))];
   const where = s.settings.resultEntry === 'hq' ? t('resultHq') : s.settings.resultEntry === 'court' ? t('resultCourt') : t('resultBoth');
 
-  const renew = async () => {
-    if (!confirm(t('devNewKeyConfirm'))) return;
-    try { setD(await api.newKey()); } catch { setFailed(true); }
+  const change = async (action: DeviceChange) => {
+    if (busy || (action.op !== 'add' && !confirm(t(action.op === 'reset' ? 'devNewKeyConfirm' : 'devReplaceConfirm')))) return;
+    request.current++;
+    setBusy(true);
+    setFailed(false);
+    try {
+      const devices = await api.changeDevice(action);
+      if (devices.file === reply.file) setD(devices);
+    } catch { setFailed(true); }
+    finally { setBusy(false); }
   };
 
   return (
@@ -72,8 +96,8 @@ export function DevicesPage({ t, reply, act, onDirty }: { t: T; reply: StateRepl
         )}
         <div className="row">
           <Seg value={sheet} onChange={setSheet} options={[['qr', t('devSheetQr')], ['cards', t('devSheetCards')], ['roster', t('rosTitle')]]} />
-          <button className="btn primary" disabled={sheet === 'roster' ? !s.roster.length : !host} onClick={() => printPage(`${s.settings.name || t('untitled')}_${t(sheet === 'cards' ? 'devSheetCards' : sheet === 'roster' ? 'rosTitle' : 'devSheetQr')}`)}>{t('doPrint')}</button>
-          <button className="btn" onClick={renew}>{t('devNewKey')}</button>
+          <button className="btn primary" disabled={sheet === 'roster' ? !s.roster.length : !host || !d || busy} onClick={() => printPage(`${s.settings.name || t('untitled')}_${t(sheet === 'cards' ? 'devSheetCards' : sheet === 'roster' ? 'rosTitle' : 'devSheetQr')}`)}>{t('doPrint')}</button>
+          <button className="btn" disabled={!d || busy} onClick={() => change({ file: reply.file, op: 'reset' })}>{t('devNewKey')}</button>
         </div>
         <p className="help">{t('devFirewall')}</p>
         {sheet === 'roster' && <RosterEditor t={t} s={s} act={act} onDirty={onDirty} />}
@@ -87,27 +111,30 @@ export function DevicesPage({ t, reply, act, onDirty }: { t: T; reply: StateRepl
       </div>
       {sheet === 'roster' && s.roster.length > 0 && <RosterSheets t={t} s={s} />}
       {sheet === 'cards' && d && host && (
-        <RoleCards t={t} s={s} note={note} roles={[
-          ...Array.from({ length: courts }, (_, c): CardRole => ({ kind: 'court', court: c, url: url(`&court=${c + 1}`) })),
-          { kind: 'waiting', url: url('&view=waiting') },
-          ...(desks ? Array.from({ length: desks }, (_, i): CardRole => ({ kind: 'reception', desk: i + 1, url: url(`&view=reception&desk=${i + 1}`) }))
-            : [{ kind: 'reception', url: url('&view=reception') } as CardRole]),
-          { kind: 'awards', url: url('&view=awards') },
-          { kind: 'hq' },
-        ]} />
+        <RoleCards t={t} s={s} note={note} roles={[...cards.map(c => c.card), { kind: 'hq' }]} />
       )}
       {sheet === 'qr' && <>
       <h3 className="noprint">{t('devStaffTitle')}</h3>
       {d && host && (
         <div className="qrgrid">
-          {cards.map(c => (
-            <div key={c.q} className="qrcard">
-              <b className="qrtitle">{c.title}</b>
-              <img src={`/api/devices/qr?text=${encodeURIComponent(url(c.q))}`} alt={c.title} />
-              <div className="small">{c.help}</div>
-              <div className="small muted qrurl">{url(c.q)}</div>
-            </div>
-          ))}
+          {cards.map(c => {
+            const multiple = cards.some(x => x !== c && x.title === c.title);
+            const update = (op: 'replace' | 'add' | 'remove') => change({ file: reply.file, op, invite: c.invite });
+            return (
+              <div key={c.invite} className="qrcard">
+                <b className="qrtitle">{c.title} · #{c.device.slice(0, 6)}</b>
+                <span className={`tag noprint${c.paired ? '' : ' idle'}`}>{t(c.paired ? 'devPaired' : 'devUnused')}</span>
+                <img src={`/api/devices/qr?text=${encodeURIComponent(c.url)}`} alt={c.title} />
+                <div className="small">{c.help}</div>
+                <div className="small muted qrurl">{c.url}</div>
+                <div className="row noprint">
+                  <button className="btn sm" disabled={busy} onClick={() => update('replace')}>{t('devReplace')}</button>
+                  <button className="btn sm" disabled={busy} onClick={() => update('add')}>{t('devAdd')}</button>
+                  {multiple && <button className="btn sm ghost" disabled={busy} onClick={() => update('remove')}>{t('devRemove')}</button>}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 

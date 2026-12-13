@@ -20,37 +20,31 @@ import { NoticeBanner, StaffHelp } from '../src/Messages.tsx';
 
 type Role = { court: number } | 'waiting' | 'reception' | 'awards';
 
-const params = new URLSearchParams(location.search);
-const KEY = params.get('k') ?? '';
-const roleFromUrl = (): Role | null => {
-  if (params.get('view') === 'waiting') return 'waiting';
-  if (params.get('view') === 'reception') return 'reception';
-  if (params.get('view') === 'awards') return 'awards';
-  const c = Number(params.get('court'));
-  return Number.isInteger(c) && c >= 1 && c <= 20 ? { court: c - 1 } : null;
-};
-/** The reception desk this device works at (0: all of reception). */
-const deskFromUrl = () => { const n = Number(params.get('desk')); return Number.isInteger(n) && n >= 1 && n <= 10 ? n : 0; };
-/** Keeps the role in the address, so a reload (or a bookmark) opens the same page. */
-const saveRole = (r: Role | null, desk = 0) => {
-  const q = new URLSearchParams(location.search);
-  q.delete('court');
-  q.delete('view');
-  q.delete('desk');
-  if (r === 'reception' && desk) q.set('desk', String(desk));
-  if (r === 'waiting' || r === 'reception' || r === 'awards') q.set('view', r);
-  else if (r) q.set('court', String(r.court + 1));
-  history.replaceState(null, '', `${location.pathname}?${q}`);
-};
-
+// Each printed invitation is bound to the first browser to use it. Store the secret
+// before pairing so a dropped response, a reload or a second scan can safely retry.
+const invite = location.hash.slice(1);
+function credential() {
+  if (!/^[\w-]{32}$/.test(invite)) return '';
+  try {
+    const name = 'court-flow-staff-' + invite;
+    let secret = localStorage.getItem(name);
+    if (!secret) {
+      secret = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
+      localStorage.setItem(name, secret);
+    }
+    return invite + '.' + secret;
+  } catch { return ''; }
+}
+const KEY = credential();
+window.addEventListener('hashchange', () => location.reload());
 
 export function Staff() {
   const { t, lang, setLang } = useLang();
   const tour = useStaffTournament(KEY);
-  const [role, setRoleState] = useState<Role | null>(roleFromUrl);
-  const [desk, setDeskState] = useState(deskFromUrl);
+  const assigned = tour.reply?.role;
+  const role: Role | undefined = assigned?.kind === 'court' ? assigned : assigned?.kind;
+  const desk = assigned?.kind === 'reception' ? assigned.desk : 0;
   const [dayId, setDayId] = useState<string | null>(null);
-  const setRole = (r: Role | null, d = 0) => { saveRole(r, d); setRoleState(r); setDeskState(d); };
   const now = useClock(15000);
   const r = tour.reply;
   const s = r?.state;
@@ -66,12 +60,12 @@ export function Staff() {
         <span className="tname">{s?.settings.name ?? ''}</span>
         <span className="spacer" />
         <span className="clocknow">{clock(now)}</span>
-        {role && <button className="btn sm" onClick={() => setRole(null)}>{t('staffChange')}</button>}
+        {r && <small>#{r.device.slice(0, 6)}</small>}
         <select className="lang" value={lang} onChange={e => setLang(e.target.value as Lang)} aria-label={t('language')}>
           {(Object.keys(LANG_NAMES) as Lang[]).map(l => <option key={l} value={l}>{LANG_NAMES[l]}</option>)}
         </select>
       </header>
-      {!KEY ? <div className="banner err">{t('staffNoKey')}</div>
+      {!KEY ? <div className="banner err">{t(invite ? 'staffStorage' : 'staffNoKey')}</div>
         : tour.denied ? <div className="banner err">{t('staffDenied')}</div>
         : tour.conn === 'offline' && <div className="banner err">{t('offline')}</div>}
       {r?.practice && <div className="practicebar"><b>{t('practiceOn')}</b><span>{t('practiceStaff')}</span></div>}
@@ -82,20 +76,7 @@ export function Staff() {
               {s.days.map((d, i) => <button key={d.id} className={d.id === day.id ? 'on' : ''} onClick={() => setDayId(d.id)}>{t('day', { n: i + 1 })}{d.date && ` ${d.date}`}</button>)}
             </div>
           )}
-          {!role ? (
-            <div className="rolepick">
-              <p>{t('staffPick')}</p>
-              <div className="rolegrid">
-                {Array.from({ length: day.courts }, (_, c) => <button key={c} className="btn big" onClick={() => setRole({ court: c })}>{t('schCourt', { n: c + 1 })}</button>)}
-                <button className="btn big" onClick={() => setRole('waiting')}>{t('staffWaiting')}</button>
-                {desks ? Array.from({ length: desks }, (_, i) => <button key={`r${i}`} className="btn big" onClick={() => setRole('reception', i + 1)}>{t('deskName', { n: i + 1 })}</button>)
-                  : <button className="btn big" onClick={() => setRole('reception')}>{recTitle}</button>}
-                <button className="btn big" onClick={() => setRole('awards')}>{t('staffAwards')}</button>
-              </div>
-            </div>
-          ) : (
-            <DayView t={t} s={s} day={day} now={now} role={role} desk={desk} act={tour.act} />
-          )}
+          {role && <DayView t={t} s={s} day={day} now={now} role={role} desk={desk} act={tour.act} />}
         </main>
       )}
     </div>
@@ -122,6 +103,7 @@ function DayView({ t, s, day, now, role, desk, act }: {
     } catch (e) {
       const d = e instanceof ApiError ? e.refusal?.detail?.[0] : undefined;
       const text = e instanceof ApiError && e.reply.error === 'hqOnly' ? t('staffHqOnly')
+        : e instanceof ApiError && e.reply.error === 'wrongRole' ? t('staffWrongRole')
         : e instanceof ApiError && e.reply.error === 'stale' ? t('staffStale')
         : d === 'laterBout' ? t('resLaterBout') : failText(e, t);
       setNote({ kind: 'err', text });
@@ -140,7 +122,7 @@ function DayView({ t, s, day, now, role, desk, act }: {
     </>
   );
 
-  // Reception works before there is a timetable. A desk that is no longer there shows everyone.
+  // Desk one also handles days without a desk plan.
   const myDesk = desk && desk <= (s.desks[day.id]?.count ?? 0) ? desk : 0;
   if (role === 'reception') {
     return (
@@ -149,8 +131,8 @@ function DayView({ t, s, day, now, role, desk, act }: {
         {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
         <p className="help">{t(set.weighIn && set.events !== 'P' ? 'recHelpWeigh' : 'recHelp')}</p>
         {myDesk > 0 && <p className="help"><b>{t('deskHelpStaff', { desk: t('deskName', { n: myDesk }) })}</b></p>}
-        {desk > 0 && !myDesk && <div className="msg info">{t(s.desks[day.id] ? 'deskGone' : 'deskNoneToday', { n: desk })}</div>}
-        <ReceptionBoard t={t} s={s} day={day} desk={myDesk} send={a => send(a)} />
+        {desk > (s.desks[day.id]?.count ?? 1) ? <div className="msg info">{t('deskGone', { n: desk })}</div>
+          : <ReceptionBoard t={t} s={s} day={day} desk={myDesk} send={a => send(a)} />}
       </>
     );
   }

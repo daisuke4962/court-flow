@@ -36,6 +36,25 @@
 
 **前日に練習できます。** 右上の「大会の記録」→「練習用の大会」で、大会のコピーを作って開きます。係の人がいつもの端末で結果の入力や到着の記録を試せます。本番の記録は変わりません。終わったら「本番の記録に戻る」を押します。
 
+### スタッフ端末の登録
+
+1. 本部の「端末と画面」で、大会名と担当を確認して **端末1台につき1枚** のQRコードを配ります。同じ担当で2台以上使う場合は「端末を追加」を押します。QRコード一覧と手順カードには同じ端末番号が印刷されます。
+2. 本部と同じWi-Fiにつなぎ、通常のブラウザーで読み取ります。最初に開いたブラウザーに登録され、次回は同じブラウザーで同じコードを読み取れます。未登録のコードは担当者だけに渡してください。
+3. 端末の紛失・交換、ブラウザーの変更、サイトデータの消去、本部の接続先アドレス変更などで再登録が必要な場合は、端末番号を確認して「再発行」を押します。その端末だけが切断され、古いコードは使えなくなります。余分な端末は「削除」できます。「この大会の全端末を再発行」は全員のコードを変更します。
+
+**旧版から更新したときはスタッフ用QRコードと手順カードを印刷し直してください。** 旧共通キーは使用できません。練習用のコピーも独立した大会です。大会を切り替えると端末は切断されるので、開いた大会のコードを読み取ってください。元の大会を開き直すと、その大会で登録済みのブラウザーを引き続き使えます。
+
+| 担当 | 入力できる内容 |
+| --- | --- |
+| コート | 担当コートの到着と結果・得点・取り消し。結果入力が本部のみのときは到着だけ |
+| 待機所 | 全コートの到着 |
+| 受付 | 担当窓口の来場・計量。窓口が1つの日は受付1が担当。計量の例外承認は本部のみ |
+| 表彰 | 表彰済みの記録・取り消し |
+
+どの担当も本部を呼び出し、自分の端末からの呼び出しを終了できます。担当は本部が発行したコードで決まります。観客用のQRコードには端末登録は不要です。
+
+端末の秘密キーはブラウザーに、登録用コードと認証情報のハッシュは本部のデータフォルダー内の `<大会記録名>.staff.json` に保存されます。USBの大会バックアップには含まれません。別のPCに復元した場合は新しいQRコードを配ってください。会場内の通信は暗号化されないため、運営側が管理する信頼できるWi-Fiを使ってください。
+
 ## 大会当日
 
 - 朝、Court Flow を開き、右上で今日の大会が開いていることを確かめます。
@@ -95,6 +114,14 @@ Court Flow runs an open taekwondo tournament from one PC at the venue: entries, 
 **Updates** are offered when the app starts with the internet available; nothing downloads unless you agree.
 
 **Trouble:** "Port 8790 is already in use" means another copy is running. If devices cannot connect, check they are on the same Wi-Fi and that the firewall allows the app on private networks. Otherwise, open the log from the menu and send it along.
+
+### Staff access
+
+Give each device its own staff QR code. The first browser to open it registers automatically. Use the same browser and host address to reconnect. In Devices and screens, add another device for the same role or reissue a single code by its printed device number. Reprint old shared-key cards after upgrading. Each tournament and practice copy has separate codes. Switching records disconnects staff.
+
+Courts can mark arrivals and enter or undo results for their assigned bouts, subject to the HQ-only setting. Waiting marks arrivals across courts. Reception handles check-ins and weights at its assigned desk (desk 1 on unsplit days). Awards records medal handovers. Each device can call HQ and close its own calls.
+
+The URL fragment contains a single-browser invitation. The browser stores a random secret in local storage. The server stores invitations and credential digests in a separate `<record>.staff.json` file under the data directory. Tournament backups exclude these credentials. Issue new codes when restoring on a new PC. Keep unused codes private and use trusted venue Wi-Fi because local HTTP and WebSocket traffic is unencrypted.
 
 ## Running from source
 

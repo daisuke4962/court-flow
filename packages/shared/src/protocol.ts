@@ -9,12 +9,11 @@
 //   GET  /api/import/learned       -> LearnedReply      POST the same to add to it
 //   WS   /ws  server -> page: { t: 'changed', rev } after every change, so other open pages fetch it
 //
-// Staff devices on the venue's network (the key from the QR code in k):
-//   GET  /api/staff/state?k=       -> StaffReply
-//   POST /api/staff/act  StaffActRequest -> StaffReply | ErrorReply
-//   WS   /ws?k=
+// Staff: POST /api/staff/pair once to bind a QR invitation to a browser-generated credential.
+//   GET  /api/staff/state and POST /api/staff/act use Authorization: Bearer <invite>.<secret>
+//   WS   /ws offers protocols ["staff", "<invite>.<secret>"]. Only "staff" is echoed.
 // On this PC only:
-//   GET  /api/devices              -> DevicesReply      POST /api/devices/newKey -> DevicesReply
+//   GET  /api/devices              -> DevicesReply      POST /api/devices/newKey DeviceChange -> DevicesReply
 //   GET  /api/devices/qr?text=     -> an SVG QR code
 //   GET  /api/tunnel               -> TunnelReply       POST /api/tunnel { on } -> TunnelReply
 //   GET  /api/backup               -> BackupReply       POST /api/backup { dir } -> BackupReply   POST /api/backup/now
@@ -55,23 +54,29 @@ export interface ActRequest {
   action: Action;
 }
 
-export type ErrorCode = 'stale' | 'invalid' | 'unknown' | 'localOnly' | 'notFound' | 'badRequest' | 'disk' | 'sheet' | 'forbidden' | 'hqOnly'
+export type ErrorCode = 'stale' | 'invalid' | 'unknown' | 'localOnly' | 'notFound' | 'badRequest' | 'disk' | 'sheet' | 'forbidden' | 'hqOnly' | 'wrongRole'
   | 'backupBad' | 'backupOwn' | 'backupUnwritable' | 'notRecord' | 'notPractice';
 
 /** The state for a staff device, with the server's time of day (seconds from midnight) to set its clock by. */
-export interface StaffReply extends StateReply { now: number }
+export interface StaffReply extends StateReply { now: number; role: StaffRole; device: string }
+/** Courts start at zero like Bout.court. Reception desks start at one, including an unsplit day. */
+export type StaffRole = { kind: 'court'; court: number } | { kind: 'reception'; desk: number }
+  | { kind: 'waiting' } | { kind: 'awards' };
+export interface StaffDevice { device: string; invite: string; role: StaffRole; paired: boolean }
+export type DeviceChange = { file: string } & ({ op: 'reset' } | { op: 'add' | 'replace' | 'remove'; invite: string });
 
 /**
- * A change from a staff device: results, scores and arrivals only. Devices work side by side on different
+ * A change from a staff device, subject to its assigned role. Devices work side by side on different
  * courts, so there is no rev to match; instead a result or score names the one it replaces (its `at`, or
  * null for none) and is refused as stale if that has changed meanwhile.
  */
-export interface StaffActRequest { k: string; action: Action; prev?: number | null }
+export interface StaffActRequest { action: Action; prev?: number | null }
 
 export const STAFF_ACTIONS = ['result', 'resultRemoved', 'score', 'arrived', 'checkin', 'awarded', 'call', 'callState'] as const;
 
 export interface DevicesReply {
-  key: string;
+  file: string;
+  devices: StaffDevice[];
   port: number;
   /** This PC's addresses on the network, the one most likely to work first. */
   addresses: { address: string; label: string; primary: boolean }[];
