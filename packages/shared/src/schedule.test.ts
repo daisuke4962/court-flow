@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { anneal, buildModel, decode, drift, publishTimes, quickPlan, toIds, toOrders, type Model, type Schedule } from './schedule.ts';
+import { anneal, buildModel, clock, decode, drift, publishTimes, quickPlan, toIds, toOrders, type Model, type Schedule } from './schedule.ts';
 import { check } from './state.ts';
 import { apply, initialState, type State } from './state.ts';
 import { blankAthlete } from './entries.ts';
@@ -173,6 +173,33 @@ test('annealing never makes the day longer than the quick plan, and keeps the ru
   assert.ok(res.schedule.end_ <= qEnd);
   assert.ok(res.evals > 50);
   assert.deepEqual(verify(M, res.schedule), []);
+});
+
+test('annealing shares the work between courts that do not decide the end of the day', () => {
+  // Two poomsae courts beside four kyorugi courts that run until the evening: the poomsae courts do not
+  // decide the end of the day, so without more to go on the search left one of them idle from early on.
+  let s = sample(30, 8, 12, 11, x => {
+    x = apply(x, { t: 'settings', settings: { ...x.settings, order: 'parallel' } });
+    return apply(x, { t: 'days', days: [{ ...x.days[0], courts: 6, poomsaeCourts: 2 }] });
+  });
+  // No one in both events, so nothing holds a poomsae category back.
+  for (const e of s.entries) if (e.event === 'P' && e.id.endsWith('p')) s = apply(s, { t: 'withdrawn', entryId: e.id, withdrawn: true });
+  const M = buildModel(s, 'd1');
+  const P = M.courts.map((_, c) => c).filter(c => M.courts[c] === 'P');
+  assert.equal(P.length, 2);
+  const limit = 1.5 * Math.max(...M.divisions.filter(d => d.kind === 'P').map(d => d.work));
+  const q = quickPlan(M);
+  const qEnd = decode(M, q).end_;
+  for (const seed of [1, 2, 3]) {
+    const { schedule: sch } = anneal(M, q, 800, lcg(seed));
+    assert.ok(sch.end_ <= qEnd);
+    assert.deepEqual(verify(M, sch), []);
+    const work = P.map(c => M.tasks.reduce((a, t, i) => a + (sch.court[i] === c ? t.dur : 0), 0));
+    const ends = P.map(c => sch.courtEnd[c]);
+    const gap = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
+    assert.ok(gap(work) <= limit, `work ${work.map(x => Math.round(x / 60))} (seed ${seed})`);
+    assert.ok(gap(ends) <= limit, `ends ${ends.map(clock)} (seed ${seed})`);
+  }
 });
 
 test('a plan missing categories schedules the rest; another day is separate', () => {

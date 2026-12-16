@@ -541,10 +541,36 @@ export function drift(M: Model, sch: Schedule) {
   return { later, moved, changed, maxLate };
 }
 
+/** How much uneven courts count against the day's end (see `balance`). */
+export const BALANCE_WEIGHT = 0.02;
+/** In `balance`, how much more a court's work counts than the time it finishes. */
+const WORK_WEIGHT = 3;
+
 /**
- * The number every search makes smaller: the day's length, then a little for categories left idle;
- * once published, also the time categories start later than published and the ones on another court;
- * where seconds count, the time clubs are expected to be short of them.
+ * How unevenly the courts are used: for each court, the square of its time from the start of the day to
+ * its last bout, plus `WORK_WEIGHT` times the square of its bouts' time; summed, over the courts and an
+ * average court's work. It matters for the courts that do not set the day's end (the poomsae courts while
+ * kyorugi runs later): without it, the search can leave one of them idle from the morning while the other,
+ * and its referee team, work all day. Squares make two courts that share the work and finish together
+ * cost less than one that does it all. The work counts more because a category that shares competitors
+ * with another can be held until the afternoon wherever it goes, and then the finishing times alone would
+ * have the other court do nothing. A court never gains by finishing later.
+ */
+export function balance(M: Model, sch: Schedule): number {
+  const C = M.courts.length;
+  if (!C) return 0;
+  const unit = Math.max(3600, M.divisions.reduce((a, d) => a + d.work, 0) / C);
+  const busy = new Array<number>(C).fill(0);
+  M.tasks.forEach((t, i) => { if (sch.court[i] >= 0) busy[sch.court[i]] += t.dur; });
+  let sq = 0;
+  for (let c = 0; c < C; c++) sq += (sch.courtEnd[c] - M.start) ** 2 + WORK_WEIGHT * busy[c] ** 2;
+  return sq / (C * unit);
+}
+
+/**
+ * The number every search makes smaller: the day's length, then a little for categories left idle and
+ * for courts used unevenly; once published, also the time categories start later than published
+ * and the ones on another court; where seconds count, the time clubs are expected to be short of them.
  */
 export function score(M: Model, sch: Schedule): number {
   let excess = 0, unplaced = 0;
@@ -554,7 +580,8 @@ export function score(M: Model, sch: Schedule): number {
   });
   const dr = drift(M, sch);
   const sec = M.seconds ? SECOND_WEIGHT * secondsClash(M, sch).cost : 0;
-  return sch.end_ + 0.1 * excess / Math.max(1, M.divisions.length) + unplaced * 1e7 + LATE_WEIGHT * dr.later + MOVE_COST * dr.moved + sec;
+  return sch.end_ + 0.1 * excess / Math.max(1, M.divisions.length) + BALANCE_WEIGHT * balance(M, sch)
+    + unplaced * 1e7 + LATE_WEIGHT * dr.later + MOVE_COST * dr.moved + sec;
 }
 
 // ---------- plans ----------
@@ -628,7 +655,7 @@ export function anneal(M: Model, init: number[][], budgetMs: number, rand: () =>
   const C = M.courts.length;
   const int = (n: number) => Math.floor(rand() * n);
   const pick = <T>(xs: T[]) => xs[int(xs.length)];
-  const evaluate = (o: number[][]) => { const sch = decode(M, o); return { o, sch, f: score(M, sch) }; };
+  const evaluate = (o: number[][]) => { const sch = decode(M, o); return { o, sch, f: score(M, sch), bal: balance(M, sch) }; };
   let cur = evaluate(init), best = cur;
   let evals = 1, sinceBest = 0;
   const T0 = 120, T1 = 2;
@@ -636,6 +663,10 @@ export function anneal(M: Model, init: number[][], budgetMs: number, rand: () =>
     const el = now() - t0;
     if (el > budgetMs) break;
     const temp = T0 * Math.pow(T1 / T0, el / budgetMs);
+    // The walk counts uneven courts more while the temperature is high (60 times at first, as much as the
+    // score at the end): once the kyorugi courts are fitted around a poomsae court left idle, no single
+    // change undoes it without a later day. The best plan is always judged by the score alone.
+    const extra = BALANCE_WEIGHT * (temp / T1 - 1);
     const o = cur.o.map(x => [...x]);
     const x = rand();
     if (x < 0.4) {                                         // move a category to another court
@@ -645,7 +676,8 @@ export function anneal(M: Model, init: number[][], budgetMs: number, rand: () =>
       const d = pick(o[from]);
       const to = M.eligible[d].filter(c => c !== from);
       if (!to.length) continue;
-      const c = pick(to);
+      // Half the time to the court that finishes first: what evens out courts the day's end leaves free.
+      const c = rand() < 0.5 ? pick(to) : to.reduce((a, b) => (cur.sch.courtEnd[b] < cur.sch.courtEnd[a] ? b : a));
       o[from].splice(o[from].indexOf(d), 1);
       o[c].splice(int(o[c].length + 1), 0, d);
     } else if (x < 0.7) {                                  // swap two categories between courts
@@ -663,7 +695,7 @@ export function anneal(M: Model, init: number[][], budgetMs: number, rand: () =>
     }
     const cand = evaluate(o);
     evals++;
-    const delta = cand.f - cur.f;
+    const delta = cand.f - cur.f + extra * (cand.bal - cur.bal);
     if (delta <= 0 || rand() < Math.exp(-delta / temp)) cur = cand;
     if (cur.f < best.f - 1e-9) { best = cur; sinceBest = 0; }
     else if (++sinceBest > 1500) { cur = best; sinceBest = 0; }

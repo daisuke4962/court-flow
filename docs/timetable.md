@@ -66,6 +66,8 @@ flowchart LR
 
 1. **一日が終わる時刻**。これがほぼすべてです。
 2. カテゴリが間延びしていないか（カテゴリの最初の試合から最後の試合までの時間が、試合時間の合計よりどれだけ長いか）を少しだけ。同じ終了時刻なら、選手の待ちが少ない方を選びます。
+   - **コートの使い方のかたより**も少しだけ。コートごとの「朝から最後の試合が終わるまでの時間」と「試合・演技の時間の合計」をそれぞれ2乗して足します（合計の方を3倍に数えます）。一日の終わりを決めないコート（キョルギが夕方まで続く日のプムセのコートなど）で効きます。これがないと、片方のプムセのコートが朝のうちに空き、もう片方とその審判団だけが一日中働く計画になることがありました。重みは小さく、一日の終わりを遅らせてまで揃えることはしません。
+   - 合計の方を重く数えるのは、キョルギにも出る選手のいるプムセのカテゴリが、どのコートに置いても午後まで待つことがあるからです。終わる時刻だけで比べると、そのコートに他のカテゴリまで集めて、もう片方を空けてしまいます。
 3. **公開した後**は、さらに次の2つを足します。
    - 公開した時刻より遅れた時間（1秒につき0.5）
    - 公開と違うコートへ移ったカテゴリの数（1つにつき10分ぶん）
@@ -98,11 +100,13 @@ flowchart LR
 
 | 変え方 | 割合 | 内容 |
 |---|---|---|
-| 移す | 40% | カテゴリを1つ、別のコートの好きな位置へ移す。半分は、いちばん遅く終わるコートから移す |
+| 移す | 40% | カテゴリを1つ、別のコートの好きな位置へ移す。半分は、いちばん遅く終わるコートから移す。行き先は半分、同じ種目を受け持てるコートのうちいちばん早く終わるコート |
 | 入れ替える | 30% | 別のコートにある2つのカテゴリを入れ替える |
 | 並べ替える | 30% | 1つのコートの中で、カテゴリの順番を変える |
 
 点数が良くなる案は必ず採ります。**悪くなる案も、ある確率で採ります。** 最初は大胆に（数分悪くなる案もよく採る）、時間が経つにつれて慎重にします（温度を120秒から2秒へ下げる）。目先の改善だけでは抜け出せない行き止まりから出るためです。しばらく（1500回）良くならなければ、それまでの最良の計画からやり直します。
+
+コートの使い方のかたよりは、探している途中では重く数えます（温度が高い最初は60倍、終わりに点数と同じ重さ）。キョルギのコートの並びが、空いたプムセのコートを前提に固まってしまうと、一つずつ変えるだけでは一日を遅らせずに戻せないからです。どの計画を最良とするかは、いつも3章の点数で決めます。
 
 - 探す時間は画面で選べます（5秒・15秒・30秒）。そのままの計算で**1秒に1万4千〜1万9千通り**を評価できます。
 - 計算は画面とは別の場所（Web Worker）で行うので、その間も画面は止まりません。
@@ -179,11 +183,11 @@ flowchart LR
 
 **Plans and times are separate.** A plan is only each court's list of categories. The times come from running the day forward (a list scheduler): whenever a court is free, it starts the bout that can begin soonest without breaking a rule. The same plan always gives the same times, so the record keeps only the plan, and the day itself runs on the same code. Two categories that share a competitor never overlap (with changing time between); in the benchmark this coarse, safe rule ended the day no later on average than tracking competitors bout by bout. Once a timetable is published, no category starts before its published time.
 
-**Scoring.** The end of the day, plus a little for categories left stretched out; after publication, also 0.5 per second a category runs later than published and 10 minutes per category moved to another court, so a search never breaks many people's plans to save a few minutes.
+**Scoring.** The end of the day, plus a little for categories left stretched out, and a little for courts used unevenly: for each court, the square of its time from the start of the day to its last bout plus three times the square of its bouts' time, summed. This matters for courts that do not decide the end of the day (poomsae courts while kyorugi runs into the evening); without it one poomsae court could stand idle from the morning while the other, and its referee team, worked all day. The work counts more because a poomsae category that shares competitors with kyorugi may have to wait until the afternoon wherever it goes, and finishing times alone would then empty the other court. After publication, also 0.5 per second a category runs later than published and 10 minutes per category moved to another court, so a search never breaks many people's plans to save a few minutes.
 
 **Seconds (optional).** Where seconds are registered, each club has a number of them (one unless set), and its bouts on other courts at once should not need more (with 2 minutes to move between courts). Round one after the draw, round robins and the poomsae performance order are sure; later rounds count by the chance of getting there, every bout an even match. The score adds the expected time a club is short of seconds, times the chance it is short at all, at 0.3 per second: in tests (three tournaments, 4 courts, about 10.5 hours) the expected clash time fell by 30–40% (sure clashes by roughly 0–45%, depending on the case) and the day ended 10–20 minutes later (a weight of 1 cost up to 2.5 hours). The list scheduler also breaks ties between bouts that can start at the same moment in favour of the one whose clubs are not busy elsewhere, which alone cut the expected clash time by 10–40% at no cost. Clashes left are listed on the timetable page, sure ones apart from those that depend on who wins.
 
-**Search.** A quick plan comes from three priority rules (largest work first, longest alone-on-a-court first, list order), each category going to the least-loaded court. Simulated annealing then improves it, for 5, 15 or 30 seconds in a Web Worker. It moves a category to another court (40%; half the time from the court that ends last), swaps two (30%), or reorders a court (30%). The temperature falls from 120 to 2 seconds, and the search restarts from the best after 1,500 moves without improving. Plain re-evaluation reaches 14,000–19,000 plans per second. A better plan replaces the current one (a worse one does not); on the day it is shown as a proposal beside the current plan, for the organiser to take or leave. Courts and order can always be changed by hand.
+**Search.** A quick plan comes from three priority rules (largest work first, longest alone-on-a-court first, list order), each category going to the least-loaded court. Simulated annealing then improves it, for 5, 15 or 30 seconds in a Web Worker. It moves a category to another court (40%; half the time from the court that ends last, and half the time to the eligible court that ends first), swaps two (30%), or reorders a court (30%). The temperature falls from 120 to 2 seconds, and the search restarts from the best after 1,500 moves without improving. While searching, uneven courts count more (60 times while the temperature is high, falling to the score's own weight at the end): once the kyorugi courts are fitted around an idle poomsae court, no single change undoes it without a later day. The best plan is always judged by the score alone. Plain re-evaluation reaches 14,000–19,000 plans per second. A better plan replaces the current one (a worse one does not); on the day it is shown as a proposal beside the current plan, for the organiser to take or leave. Courts and order can always be changed by hand.
 
 **Why this method.** We compared methods on 72 generated tournaments (averages of 181, 298 and 422 bouts; six tournament formats). The measure was the gap to the strongest of four lower bounds: court load, the chain of rounds, competitors, and bin packing.
 
