@@ -191,7 +191,9 @@ test('annealing shares the work between courts that do not decide the end of the
   const q = quickPlan(M);
   const qEnd = decode(M, q).end_;
   for (const seed of [1, 2, 3]) {
-    const { schedule: sch } = anneal(M, q, 800, lcg(seed));
+    // A clock that counts steps, so the search goes as far on a slow or busy machine as on a fast one.
+    let step = 0;
+    const { schedule: sch } = anneal(M, q, 2000, lcg(seed), () => step++);
     assert.ok(sch.end_ <= qEnd);
     assert.deepEqual(verify(M, sch), []);
     const work = P.map(c => M.tasks.reduce((a, t, i) => a + (sch.court[i] === c ? t.dur : 0), 0));
