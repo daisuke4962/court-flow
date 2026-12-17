@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   boutSeconds, checkDays, checkSettings, defaultDay, MAX_COURTS, MAX_DAYS, MAX_SECONDS, secondClubs,
   type Action, type Day, type Problem, type Settings, type State, type StateReply,
@@ -381,10 +381,17 @@ function Section({ title, help, children }: { title: string; help?: string; chil
 }
 
 function Field({ label, error, help, children }: { label: string; error?: string | null; help?: string; children: ReactNode }) {
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    for (const el of box.current?.querySelectorAll('input, select, textarea') ?? [])
+      if (!el.hasAttribute('aria-label') && !el.hasAttribute('aria-labelledby')) el.setAttribute('aria-labelledby', id);
+  });
   return (
     // A div, not a label: a label around the option buttons would press the first one when its text is clicked.
-    <div className={`lbl${error ? ' bad' : ''}`}>
-      <span>{label}</span>
+    // The text still names the fields inside it, for screen readers.
+    <div className={`lbl${error ? ' bad' : ''}`} ref={box}>
+      <span id={id}>{label}</span>
       {children}
       {help && <span className="help">{help}</span>}
       {error && <span className="err-text">{error}</span>}

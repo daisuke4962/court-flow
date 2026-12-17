@@ -117,7 +117,7 @@ export function ReceptionBoard({ t, s, day, desk = 0, send, extra }: {
             <div className="row recclubhead">
               <b className="grow">{g.club || t('recNoClub')}</b>
               <span className="small muted">{c.here} / {c.total}</span>
-              {g.rows.some(r => editable(r) && !r.checkin) && <button className="btn sm" onClick={() => allIn(g.club, g.rows)}>{t('recClubAll')}</button>}
+              {g.rows.some(r => editable(r) && !r.checkin) && <button className="btn sm clubAll" onClick={() => allIn(g.club, g.rows)}>{t('recClubAll')}</button>}
             </div>
             {g.rows.map(r => {
               const off = r.weigh === 'over' || r.weigh === 'under';

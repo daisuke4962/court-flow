@@ -153,7 +153,7 @@ export function ResultsPage({ t, reply, act }: { t: T; reply: StateReply; act: (
                     {r.bout && (tt!.M.done[r.bout.task] >= 0
                       ? <span className="muted small">{t('resEnded', { t: clock(tt!.M.done[r.bout.task]) })}</span>
                       : <span className="small">{clock(r.bout.start)}{fc && span(fc.start[r.bout.task]) && <span className="muted"> ({span(fc.start[r.bout.task])})</span>}</span>)}
-                    <span className="grow">{catName(r.catId)} · {roundText(r.cb.label, t)}</span>
+                    <span className="grow">{catName(r.catId)} · <span className="nowrap">{roundText(r.cb.label, t)}</span></span>
                     {res && (kyorugi(r.catId) ? <span className="tag">{t(METHOD_KEY[res.method])}{res.score && ` ${res.score}`}</span> : res.score && <span className="tag">{res.score}</span>)}
                   </div>
                   {r.cb.label.kind === 'score' ? (
