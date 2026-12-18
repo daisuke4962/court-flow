@@ -4,7 +4,7 @@
 // the waiting area for the next bouts.
 import { useMemo, useState } from 'react';
 import {
-  boutKey, boutNo, categoryBouts, clock, courtQueues, dayTimetable, entryName, forecast, METHODS, PACE_MIN_SAMPLES, placings, toOrders, waitAlerts,
+  boutKey, boutNo, categoryBouts, clock, courtQueues, dayTimetable, entryName, forecast, METHODS, PACE_MIN_SAMPLES, placings, stopMarked, toOrders, waitAlerts,
   type Action, type Bout, type CatBout, type DayTimetable, type Entry, type Forecast, type Method, type Publication, type Range, type StateReply,
 } from '@court-flow/shared';
 import type { Key, T } from '../src/i18n.ts';
@@ -35,6 +35,8 @@ export function ResultsPage({ t, reply, act }: { t: T; reply: StateReply; act: (
   const [note, setNote] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const es = useMemo(() => new Map(s.entries.map(e => [e.id, e])), [s.entries]);
+  // Entries a doctor stop marked "withdraws from the next bout" (HQ only: the reason never leaves HQ).
+  const marks = useMemo(() => stopMarked(s), [s]);
   const athletes = useMemo(() => new Map(s.athletes.map(a => [a.id, a])), [s.athletes]);
   const now = useClock();
   const live = dayUnderWay(s, day);
@@ -166,12 +168,18 @@ export function ResultsPage({ t, reply, act }: { t: T; reply: StateReply; act: (
                           <div key={i} className={`rside ${i === 0 ? 'blue' : 'red'} ${res && res.winner === x ? 'win' : ''} ${res && res.winner !== x ? 'lose' : ''}`}>
                             <span className="corner">{t(i === 0 ? 'colBlue' : 'colRed')}</span> {x ? name(x) : pending(r.bout, i)}
                             {res?.winner === x && <span className="wmark">{t('resWin')}</span>}
+                            {!res && x && marks.has(x) && <span className="tag bad">{t('mdStopMarkTag', { n: marks.get(x)! })}</span>}
                           </div>
                         ))}
                       </div>
                       {known && !isOpen && (
                         <div className="row">
                           <button className="btn sm" onClick={() => setOpen(id)}>{res ? t('resFix') : t('resEnter')}</button>
+                          {!res && r.cb.sides.map(x => x && marks.has(x) && (
+                            <button key={x} className="btn sm" onClick={() => send({ t: 'result', categoryId: r.catId, bout: r.cb.key, result: { winner: r.cb.sides.find(y => y !== x)!, method: 'wdr', at: nowSec() } })}>
+                              {t('mdStopWdrHere')}：{entryName(es.get(x)!, athletes)}
+                            </button>
+                          ))}
                           {res && <button className="btn sm ghost" disabled={later} title={later ? t('resLaterBout') : undefined}
                             onClick={() => confirm(t('resRemoveConfirm')) && send({ t: 'resultRemoved', categoryId: r.catId, bout: r.cb.key })}>{t('resRemove')}</button>}
                         </div>

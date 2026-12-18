@@ -19,7 +19,7 @@ import { checkCheckin, type CheckIn } from './reception.ts';
 import { checkAwarded } from './awards.ts';
 import { checkRoster, tidyDuty, type Duty } from './roster.ts';
 import { checkDesks, type DeskPlan } from './desks.ts';
-import { checkIncident, tidyIncident, type Incident } from './incidents.ts';
+import { checkIncident, nextIncidentNo, tidyIncident, type Incident } from './incidents.ts';
 import { checkChecked, checkChecklist, type CheckItem } from './checklist.ts';
 import { addCall, checkCall, checkCallState, checkNotice, type CallState, type HelpCall, type Notice } from './messages.ts';
 
@@ -604,8 +604,10 @@ function applyRaw(s: State, a: Action): State {
     case 'checklist':
       return { ...s, checklist: a.items.map(x => ({ id: x.id, phase: x.phase, text: x.text.trim(), done: x.done })) };
     case 'incident': {
-      const x = tidyIncident(a.incident);
-      return { ...s, incidents: s.incidents.some(y => y.id === x.id) ? s.incidents.map(y => (y.id === x.id ? x : y)) : [...s.incidents, x] };
+      // The number is the server's: kept once given, else the next one (records from before 0.6 get one when next saved).
+      const old = s.incidents.find(y => y.id === a.incident.id);
+      const x = { ...tidyIncident(a.incident), no: old?.no ?? nextIncidentNo(s.incidents) };
+      return { ...s, incidents: old ? s.incidents.map(y => (y.id === x.id ? x : y)) : [...s.incidents, x] };
     }
     case 'incidentRemoved':
       return { ...s, incidents: s.incidents.filter(x => x.id !== a.id) };

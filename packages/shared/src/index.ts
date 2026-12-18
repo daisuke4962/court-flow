@@ -18,6 +18,7 @@ export * from './awards.ts';
 export * from './messages.ts';
 export * from './checklist.ts';
 export * from './incidents.ts';
+export * from './doctor.ts';
 export * from './roster.ts';
 export * from './timing.ts';
 export * from './desks.ts';
