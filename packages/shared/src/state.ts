@@ -19,6 +19,7 @@ import { checkCheckin, type CheckIn } from './reception.ts';
 import { checkAwarded } from './awards.ts';
 import { checkRoster, tidyDuty, type Duty } from './roster.ts';
 import { checkDesks, type DeskPlan } from './desks.ts';
+import { checkRandomDraw, checkRandomWeight, randomStarted, type RandomDraw, type RandomWeight } from './randomweigh.ts';
 import { checkIncident, nextIncidentNo, tidyIncident, type Incident } from './incidents.ts';
 import { checkChecked, checkChecklist, type CheckItem } from './checklist.ts';
 import { addCall, checkCall, checkCallState, checkNotice, type CallState, type HelpCall, type Notice } from './messages.ts';
@@ -131,7 +132,11 @@ export type Action =
   /** Who does what on the day, as a whole. */
   | { t: 'roster'; duties: Duty[] }
   /** A day's reception split over desks (null: one desk). */
-  | { t: 'desks'; dayId: string; plan: DeskPlan | null };
+  | { t: 'desks'; dayId: string; plan: DeskPlan | null }
+  /** A category's random weigh-in drawn (or drawn again, before anyone is weighed); null takes it back. */
+  | { t: 'randomDraw'; categoryId: string; draw: RandomDraw | null }
+  /** A drawn contestant's random weigh-in: their weight, or that they did not come; both null/false clears it. */
+  | { t: 'randomWeight'; entryId: string; kg: number | null; absent: boolean; at: number };
 
 export interface State {
   settings: Settings;
@@ -173,10 +178,14 @@ export interface State {
   roster: Duty[];
   /** Day id -> how its reception is split over desks (none: one desk). */
   desks: Record<string, DeskPlan>;
+  /** Category id -> its random weigh-in draw (WT Article 9.2). */
+  random: Record<string, RandomDraw>;
+  /** Entry id -> their random weigh-in. */
+  randomKg: Record<string, RandomWeight>;
 }
 
 export function initialState(): State {
-  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {}, awarded: {}, calls: [], notices: [], checklist: null, incidents: [], roster: [], desks: {} };
+  return { settings: { ...DEFAULT_SETTINGS, bout: { ...DEFAULT_SETTINGS.bout } }, days: [defaultDay()], athletes: [], entries: [], categories: [], assigned: {}, seeds: {}, draws: {}, plans: {}, published: {}, results: {}, scores: {}, arrivals: {}, certificate: null, checkins: {}, awarded: {}, calls: [], notices: [], checklist: null, incidents: [], roster: [], desks: {}, random: {}, randomKg: {} };
 }
 
 /** Why an action was refused. `problems` lists the fields at fault, when there are any. */
@@ -361,6 +370,18 @@ export function check(s: State, a: Action): Refusal | null {
       const why = checkRoster(s, a.duties);
       return why ? invalid([why]) : null;
     }
+    case 'randomDraw': {
+      if (a.draw === null) {
+        if (!s.random[a.categoryId]) return { code: 'notFound' };
+        return randomStarted(s, a.categoryId) ? invalid(['weighed']) : null;
+      }
+      const why = checkRandomDraw(s, a.categoryId, a.draw);
+      return why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
+    }
+    case 'randomWeight': {
+      const why = checkRandomWeight(s, a.entryId, a.kg, a.absent, a.at);
+      return why === 'notFound' ? { code: 'notFound' } : why ? invalid([why]) : null;
+    }
     case 'desks': {
       const why = checkDesks(s, a.dayId, a.plan);
       return why === 'day' ? { code: 'notFound' } : why ? invalid([why]) : null;
@@ -528,6 +549,14 @@ function tidy(s: State): State {
   if (Object.keys(out.desks).some(id => !dayIds.has(id))) {
     out = { ...out, desks: Object.fromEntries(Object.entries(out.desks).filter(([id]) => dayIds.has(id))) };
   }
+  // A removed category takes its random weigh-in; a weight stays only while its contestant is drawn.
+  if (Object.keys(out.random).some(id => !cs.has(id))) {
+    out = { ...out, random: Object.fromEntries(Object.entries(out.random).filter(([id]) => cs.has(id))) };
+  }
+  if (Object.keys(out.randomKg).length) {
+    const drawn = new Set(Object.values(out.random).flatMap(d => d.picked));
+    if (Object.keys(out.randomKg).some(id => !drawn.has(id))) out = { ...out, randomKg: Object.fromEntries(Object.entries(out.randomKg).filter(([id]) => drawn.has(id))) };
+  }
   // A publication is a snapshot and keeps categories that have since gone; only a removed day takes it.
   if (Object.keys(out.published).some(id => !dayIds.has(id))) {
     out = { ...out, published: Object.fromEntries(Object.entries(out.published).filter(([id]) => dayIds.has(id))) };
@@ -613,6 +642,18 @@ function applyRaw(s: State, a: Action): State {
       return { ...s, incidents: s.incidents.filter(x => x.id !== a.id) };
     case 'roster':
       return { ...s, roster: a.duties.map(tidyDuty) };
+    case 'randomDraw': {
+      const random = { ...s.random };
+      if (a.draw) random[a.categoryId] = { at: a.draw.at, rule: a.draw.rule, pool: [...a.draw.pool], picked: [...a.draw.picked] };
+      else delete random[a.categoryId];
+      return { ...s, random };
+    }
+    case 'randomWeight': {
+      const randomKg = { ...s.randomKg };
+      if (a.kg === null && !a.absent) delete randomKg[a.entryId];
+      else randomKg[a.entryId] = { at: a.at, ...(a.kg !== null ? { kg: a.kg } : { absent: true as const }) };
+      return { ...s, randomKg };
+    }
     case 'desks': {
       const desks = { ...s.desks };
       if (a.plan) desks[a.dayId] = { by: a.plan.by, count: a.plan.count, of: { ...a.plan.of } }; else delete desks[a.dayId];

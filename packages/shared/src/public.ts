@@ -17,6 +17,8 @@ export function publicState(s: State, names: boolean): State {
     checklist: null,
     incidents: [],
     roster: [],
+    random: {},
+    randomKg: {},
   };
 }
 

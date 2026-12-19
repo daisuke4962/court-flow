@@ -600,3 +600,17 @@ button.tag{cursor:pointer}
 @media print{.mdprint{display:block}}
 .mdbox .inl{white-space:nowrap}
 .mdbox .inl > input.field:not(.narrow){flex:1;min-width:0}
+.rwpanel{display:flex;flex-direction:column;gap:10px}
+.rwtable td{vertical-align:middle}
+.rwtable .tag{margin-left:6px}
+.rwrow{border-top:1px solid var(--line);padding-top:8px;align-items:center}
+.rwrow input.field{width:90px}
+.rwsheet h2{margin:2mm 0 0;font-size:16pt}
+.rwprinttable{border-collapse:collapse;width:100%;font-size:10pt}
+.rwprinttable th,.rwprinttable td{border:1px solid #000;padding:1.5mm 2mm;text-align:left;vertical-align:top}
+.rwprinttable th{background:#eee}
+.rwprinttable th:nth-child(n+5){width:18mm}
+.rwprinttable tr{break-inside:avoid}
+.rwtable td:first-child{min-width:11em}
+.rwtable td:nth-child(5){white-space:nowrap}
+.rwtable input.field{width:72px}

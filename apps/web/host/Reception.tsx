@@ -11,6 +11,8 @@ import type { T } from '../src/i18n.ts';
 import { bandText, ReceptionBoard, type Filter } from '../src/Reception.tsx';
 import { printPage } from '../src/print.ts';
 import { DeskEditor, DeskSigns } from './Desks.tsx';
+import { RandomSheet, RandomWeighPanel } from './RandomWeigh.tsx';
+import { Seg } from './CategoryDialog.tsx';
 
 export function ReceptionPage({ t, reply, act }: { t: T; reply: StateReply; act: (...a: Action[]) => Promise<void> }) {
   const s = reply.state;
@@ -26,12 +28,15 @@ export function ReceptionPage({ t, reply, act }: { t: T; reply: StateReply; act:
   const [desk, setDesk] = useState(0);
   const shownDesk = plan && desk <= plan.count ? desk : 0;
   // The desk signs, put on the page (out of sight) while they print.
-  const [printing, setPrinting] = useState(false);
+  const [printing, setPrinting] = useState<false | 'desks' | 'random'>(false);
+  // The desk work, or the random weigh-in (kyorugi only).
+  const [tab, setTab] = useState<'desk' | 'random'>('desk');
+  const shownTab = s.settings.events === 'P' ? 'desk' : tab;
   useEffect(() => {
     if (!printing) return;
     let live = true;
     const id = setTimeout(() => {
-      printPage(`${s.settings.name || t('untitled')}_${t('deskPrint')}`)
+      printPage(`${s.settings.name || t('untitled')}_${t(printing === 'random' ? 'rwSheetTitle' : 'deskPrint')}`)
         .catch(() => setNote({ kind: 'err', text: t('saveFailed') }))
         .finally(() => { if (live) setPrinting(false); });
     }, 100);
@@ -89,17 +94,21 @@ export function ReceptionPage({ t, reply, act }: { t: T; reply: StateReply; act:
 
   return (
     <div className="receptionpage">
-      {printing && <div className="deskprint"><DeskSigns t={t} s={s} day={day} rows={rows} /></div>}
+      {printing === 'desks' && <div className="deskprint"><DeskSigns t={t} s={s} day={day} rows={rows} /></div>}
+      {printing === 'random' && <div className="deskprint"><RandomSheet t={t} s={s} day={day} /></div>}
       <div className="noprint">
-      <p className="help">{t('recHqHelp')}</p>
-      {s.settings.events !== 'P' && !s.settings.weighIn && <p className="help">{t('recWeighOff')}</p>}
+      {s.settings.events !== 'P' && <Seg value={shownTab} onChange={setTab} options={[['desk', t('recTabDesk')], ['random', t('recTabRandom')]]} />}
+      {shownTab === 'desk' && <p className="help">{t('recHqHelp')}</p>}
+      {shownTab === 'desk' && s.settings.events !== 'P' && !s.settings.weighIn && <p className="help">{t('recWeighOff')}</p>}
       {s.days.length > 1 && (
         <div className="choice">
           {s.days.map((d, i) => <button key={d.id} className={d.id === day.id ? 'on' : ''} onClick={() => setDayId(d.id)}>{t('day', { n: i + 1 })}{d.date && ` ${d.date}`}</button>)}
         </div>
       )}
       {note && <div className={`msg ${note.kind}`} onClick={() => setNote(null)}>{note.text}</div>}
-      <DeskEditor t={t} s={s} day={day} rows={rows} send={a => send(a)} onPrint={() => setPrinting(true)} />
+      {shownTab === 'random' && <RandomWeighPanel t={t} s={s} day={day} send={send} onPrint={() => setPrinting('random')} />}
+      {shownTab === 'desk' && <>
+      <DeskEditor t={t} s={s} day={day} rows={rows} send={a => send(a)} onPrint={() => setPrinting('desks')} />
       {plan && (
         <div className="choice">
           <button className={shownDesk === 0 ? 'on' : ''} onClick={() => setDesk(0)}>{t('deskAll')}</button>
@@ -107,6 +116,7 @@ export function ReceptionPage({ t, reply, act }: { t: T; reply: StateReply; act:
         </div>
       )}
       <ReceptionBoard t={t} s={s} day={day} desk={shownDesk} send={a => send(a)} extra={extra} />
+      </>}
       </div>
     </div>
   );
